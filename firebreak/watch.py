@@ -215,7 +215,7 @@ def main() -> int:
     if settings.policy:
         above = Above(once(session("management"), set())("organizations", ""), settings.policy, settings.role, settings.spared)
     house = House(frozenset(settings.partners), frozenset(settings.decoys), settings.role, requests, set())
-    reader = Claude(model=settings.model) if settings.model else None
+    reader = Claude(model=settings.model, region=settings.region) if settings.model else None
     hands = Hands(theirs, above, settings.account)
     watch = Watch(settings, lambda service: ours(service, ""), hands, house, reader, alive=folder / "alive")
     stop: list[int] = []

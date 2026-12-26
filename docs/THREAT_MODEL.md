@@ -54,6 +54,7 @@ some may be gone.
 | Seeing too much | reports with names of people and keys | encrypted topic and bucket; the model gets aliases |
 | Stopping it | silence, noise, a dead process | five alarms, and it picks up where it was |
 | Getting more power | its role | see above: it's the main risk that was accepted |
+| | the key for the model | in Bedrock there is none: it signs with its role, which may ask two models |
 
 ## Costs that were accepted
 

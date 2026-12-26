@@ -13,7 +13,7 @@ dependencies = ["pyyaml>=6.0.2"]
 
 [project.optional-dependencies]
 aws = ["boto3>=1.42"]
-claude = ["anthropic>=2.0"]
+claude = ["anthropic[bedrock]>=2.25"]
 dev = [
   "boto3>=1.42", "hypothesis>=6.130", "moto[iam,sts,s3,ec2,awslambda,secretsmanager,cloudtrail,organizations,sqs,sns]>=5.2,<5.3",
   "jsonschema>=4.25", "mypy>=2.0", "pytest>=9.0", "pytest-cov>=7.0", "ruff>=0.17", "types-PyYAML",

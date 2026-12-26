@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import json
-from collections.abc import Mapping
+import re
+from collections.abc import Iterator, Mapping
 from dataclasses import dataclass
 from datetime import timedelta
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import jsonschema
 import pytest
@@ -15,7 +18,7 @@ from hypothesis import strategies as st
 
 from firebreak.desk import RULES
 from firebreak.engine import Case, Engine
-from firebreak.investigate import FORM, SYSTEM, Aliases, Claude, Unusable, dossier, read, report
+from firebreak.investigate import FORM, SYSTEM, Aliases, Claude, Unusable, dossier, in_bedrock, read, report
 from firebreak.respond import Done, plan
 from firebreak.sigma import load
 
@@ -187,6 +190,77 @@ def test_what_is_asked_and_what_comes_back() -> None:
     assert (said["system"], json.loads(said["messages"][0]["content"])) == (SYSTEM, body)  # the facts never mix with the instructions
     assert "tools" not in said  # it has nothing to act with
     assert said["output_config"]["format"]["schema"] is FORM
+
+
+class Elsewhere(BaseHTTPRequestHandler):
+    """Stands where Anthropic or Bedrock would, and writes down what it is asked."""
+
+    asked: ClassVar[list[tuple[str, dict[str, str], dict[str, Any]]]] = []
+    declines: ClassVar[set[str]] = set()
+
+    def do_POST(self) -> None:
+        body = json.loads(self.rfile.read(int(self.headers["content-length"])))
+        self.asked.append((self.path, {k.lower(): v for k, v in self.headers.items()}, body))
+        no = any(name in self.path for name in self.declines)
+        said = {
+            "id": "m", "type": "message", "role": "assistant", "model": "x", "stop_reason": "refusal" if no else "end_turn", "stop_sequence": None,
+            "content": [] if no else [{"type": "text", "text": json.dumps(GOOD)}], "usage": {"input_tokens": 1, "output_tokens": 1},
+        }  # fmt: skip
+        out = json.dumps(said).encode()
+        self.send_response(200)
+        self.send_header("content-type", "application/json")
+        self.send_header("content-length", str(len(out)))
+        self.end_headers()
+        self.wfile.write(out)
+
+    def log_message(self, *_: Any) -> None: ...
+
+
+@pytest.fixture
+def elsewhere(monkeypatch: pytest.MonkeyPatch) -> Iterator[type[Elsewhere]]:
+    Elsewhere.asked, Elsewhere.declines = [], set()
+    server = ThreadingHTTPServer(("127.0.0.1", 0), Elsewhere)
+    Thread(target=server.serve_forever, daemon=True).start()
+    for name in ("ANTHROPIC_BASE_URL", "ANTHROPIC_BEDROCK_BASE_URL"):
+        monkeypatch.setenv(name, f"http://127.0.0.1:{server.server_port}")
+    for name, value in {"ANTHROPIC_API_KEY": "a key", "AWS_ACCESS_KEY_ID": "ASIAROLE", "AWS_SECRET_ACCESS_KEY": "x"}.items():
+        monkeypatch.setenv(name, value)
+    yield Elsewhere
+    server.shutdown()
+    server.server_close()
+
+
+def test_in_bedrock_it_signs_with_the_role_and_carries_no_key(elsewhere: type[Elsewhere]) -> None:
+    assert Claude(model="global.anthropic.claude-opus-5-6", region="eu-west-1").ask({"a": 1}) == GOOD
+    ((path, headers, body),) = elsewhere.asked
+    assert path == "/model/global.anthropic.claude-opus-5-6/invoke"
+    assert re.match(r"AWS4-HMAC-SHA256 Credential=ASIAROLE/\d+/eu-west-1/bedrock/", headers["authorization"])
+    assert "a key" not in str(headers)
+    assert body["output_config"]["format"]["schema"] == FORM
+    assert not {"fallbacks", "anthropic_beta", "tools"} & set(body)  # Bedrock doesn't know the first, and nobody needs the others
+
+
+def test_in_bedrock_another_model_reads_what_the_first_one_declines(elsewhere: type[Elsewhere]) -> None:
+    elsewhere.declines = {"opus-5-6"}
+    assert Claude(model="us.anthropic.claude-opus-5-6").ask({}) == GOOD
+    assert [path.split("/")[2] for path, _, _ in elsewhere.asked] == ["us.anthropic.claude-opus-5-6", "us.anthropic.claude-opus-4-8"]
+    elsewhere.declines = {"opus"}
+    with pytest.raises(Unusable, match="refusal"):
+        Claude(model="us.anthropic.claude-opus-5-6").ask({})
+
+
+def test_at_anthropic_it_goes_with_the_key(elsewhere: type[Elsewhere]) -> None:
+    assert Claude().ask({}) == GOOD
+    ((path, headers, body),) = elsewhere.asked
+    assert (path.split("?")[0], headers["authorization"], body["fallbacks"]) == ("/v1/messages", "Bearer a key", "default")
+
+
+def test_the_name_of_the_model_says_where_it_is() -> None:
+    assert in_bedrock("claude-opus-5-6") == []
+    assert in_bedrock("eu.anthropic.claude-opus-4-8") == ["eu.anthropic.claude-opus-4-8"]
+    for name in ("anthropic.claude-opus-5-6", "arn:aws:bedrock:us-east-1:1:inference-profile/us.anthropic.claude-opus-5-6"):
+        with pytest.raises(ValueError, match="profile"):
+            in_bedrock(name)
 
 
 @pytest.mark.parametrize(

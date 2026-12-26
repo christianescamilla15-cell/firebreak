@@ -35,6 +35,7 @@ from cdk_nag import AwsSolutionsChecks
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from firebreak.above import Above, Cuts
+from firebreak.investigate import in_bedrock
 from firebreak.respond import NEEDS
 
 REGION = "us-east-1"  # where IAM, STS and the console tell what happens
@@ -106,9 +107,18 @@ class Home(cdk.Stack):
         if trail := settings.get("FIREBREAK_TRAIL"):
             old = s3.Bucket.from_bucket_name(self, "Trail", trail)
             old.grant_read(me)
+        if models := in_bedrock(settings.get("FIREBREAK_MODEL", "")):
+            routes = [f"arn:aws:bedrock:{self.region}:{self.account}:inference-profile/{one}" for one in models]
+            bases = [f"arn:aws:bedrock:{where}::foundation-model/{one.split('.', 1)[1]}" for one in models for where in ("", "*")]
+            me.add_to_policy(iam.PolicyStatement(sid="AskAModel", actions=["bedrock:InvokeModel"], resources=routes))
+            me.add_to_policy(iam.PolicyStatement(
+                sid="WhereverItIsRouted", actions=["bedrock:InvokeModel"], resources=bases,
+                conditions={"StringEquals": {"bedrock:InferenceProfileArn": routes}},
+            ))  # fmt: skip
         accept(
-            me, "The lines of the ledger, whose names are numbers, and the wildcards of grant_encrypt_decrypt on its own key.", "AwsSolutions-IAM5"
-        )
+            me, "The lines of the ledger, whose names are numbers, the wildcards of grant_encrypt_decrypt on its own key, and the regions "
+            "Bedrock may route a model to.", "AwsSolutions-IAM5",
+        )  # fmt: skip
 
         # A public address and nothing listening: a NAT would cost more than Firebreak does, and it only ever calls out.
         vpc = ec2.Vpc(
@@ -246,6 +256,14 @@ def build(context: dict[str, Any], out: str | None = None) -> cdk.App:
     settings = {str(k): str(v) for k, v in (app.node.try_get_context("settings") or {}).items()}
     spared = tuple(x for x in settings.get("FIREBREAK_SPARED", "").replace(",", " ").split() if x)
 
+    model, key = settings.get("FIREBREAK_MODEL", ""), ask("model_key", r"arn:aws:secretsmanager:[a-z0-9-]+:\d{12}:secret:[\w/+=.@-]+|", "")
+    try:
+        at_anthropic = bool(model and not in_bedrock(model))
+    except ValueError as error:
+        raise SystemExit(str(error)) from error
+    if at_anthropic != bool(key):
+        raise SystemExit("a model at Anthropic needs -c model_key=…, and one in Bedrock works without it: FIREBREAK_MODEL says which one")
+
     def where(name: str, region: str = REGION) -> cdk.Environment:
         return cdk.Environment(account=accounts[name], region=region)
 
@@ -253,7 +271,7 @@ def build(context: dict[str, Any], out: str | None = None) -> cdk.App:
     policy = ask("policy", r"p-[0-9a-z]{8,128}|", "")
     Home(
         app, "firebreak-home", watched=accounts["watched"], management=accounts["management"], policy=policy, image=image,
-        model_key=ask("model_key", r"arn:aws:secretsmanager:[a-z0-9-]+:\d{12}:secret:[\w/+=.@-]+|", ""), settings=settings, env=where("home"),
+        model_key=key, settings=settings, env=where("home"),
     )  # fmt: skip
     for region in ask("regions", r"[a-z0-9,-]+", REGION).split(","):
         Watched(app, f"firebreak-watched-{region}", home=accounts["home"], env=where("watched", region))

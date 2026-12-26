@@ -10,7 +10,8 @@
 
 Usually not. By then the key has opened sessions, made other users and changed what a function runs, and each of those
 works without it. Firebreak reads the account's records as they arrive, notices the theft, follows everything the key
-opened or made, and cuts it all, starting from the root. A language model may explain a case. It can't touch anything.
+opened or made, and cuts it all, starting from the root. A language model may explain a case, in Amazon Bedrock and with no key
+to keep. It can't touch anything.
 
 ## What it changes
 
@@ -150,7 +151,8 @@ are in [docs/adr](docs/adr).
 - **It has never run in a real AWS account.** The deployment is written, checked by tests and by cdk-nag, and never put up.
 - **The delays for the services that nobody measured are assumed**, and so are the three seconds it takes to think.
 - **It reads only what CloudTrail writes.** Whatever happens inside a machine or a database is out of its sight.
-- **The model has never read a case for real.** Its part is tested with made-up answers, including malicious ones.
+- **The model has never read a case for real.** The calls to Amazon Bedrock and to Anthropic are tested against a stand-in, with
+  made-up answers, including malicious ones.
 - **It doesn't get back what was taken.** Nothing does. Change every secret that the report says was read.
 
 ## More
