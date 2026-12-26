@@ -72,7 +72,8 @@ def main(path: Path, many: int = TOTAL) -> dict[str, Any]:
     return {
         "read": engine.read, "repeated": engine.repeated, "unreadable": engine.unreadable, "a second": round(engine.read / spent),
         "megabytes": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss >> 10, "a person would look": len(told),
-        "it would cut": len(cuts), "cuts": cuts, "signs": dict(signs.most_common()),
+        "it would cut": len(cuts), "of those, the root user": sum(c.split()[1] == "root" for c in cuts),
+        "cuts": cuts, "signs": dict(signs.most_common()),
     }  # fmt: skip
 
 

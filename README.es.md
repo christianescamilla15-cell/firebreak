@@ -121,7 +121,9 @@ en [docs/adr](docs/adr), en inglés, igual que el resto de los documentos.
 - **Ataques que grabaron otros.** Encuentra una señal en los 36 registros que publica [Stratus Red Team](https://github.com/DataDog/stratus-red-team).
 - **Registros que nadie escribió aquí.** Los 1,939,207 de [flaws.cloud](https://summitroute.com/blog/2020/10/09/public_dataset_of_cloudtrail_logs_from_flaws_cloud/),
   una cuenta abierta a propósito para que la ataquen: ninguno rompió el lector. En tres años y medio le habría preguntado a una persona
-  226 veces y habría cortado 16. Nadie los etiquetó, así que no dicen nada de lo que se le escapa.
+  156 veces y habría cortado 14. Cuatro de esos cortes son claves puestas ahí para que las ataquen. Los otros 10 son el usuario raíz, casi
+  seguro su dueño trabajando: por eso Firebreak se instala preguntando, y corta por su cuenta sólo cuando tú lo decides. Nadie
+  etiquetó los registros, así que no dicen nada de lo que se le escapa.
 - **Lo matan a medio corte**, en cada paso, y vuelve a empezar.
 - **Sus propios permisos.** Una prueba revisa que su rol tenga lo que usa el código y nada más.
 

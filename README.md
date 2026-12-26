@@ -138,8 +138,10 @@ are in [docs/adr](docs/adr).
   Four end up asking a person, and none in a cut.
 - **Attacks that others recorded.** It finds a sign in the 36 records that [Stratus Red Team](https://github.com/DataDog/stratus-red-team) publishes.
 - **Records nobody here wrote.** The 1,939,207 of [flaws.cloud](https://summitroute.com/blog/2020/10/09/public_dataset_of_cloudtrail_logs_from_flaws_cloud/),
-  an account left open for people to attack: none broke the reader. In three and a half years it would have asked a person 226 times and cut 16.
-  Nobody labelled them, so they say nothing about what it misses.
+  an account left open for people to attack: none broke the reader. In three and a half years it would have asked a person 156 times and cut 14.
+  Four of those cuts are keys left out for people to attack. The other 10 are the root user, most likely its owner at work: a good
+  reason for Firebreak to be installed asking first and cutting only when you say so. Nobody labelled the records, so they say nothing about
+  what it misses.
 - **Killed in the middle of a cut**, at every step, and started again.
 - **Its own permissions.** A test checks that its role has what the code uses and nothing else.
 

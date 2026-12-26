@@ -214,7 +214,9 @@ def test_the_numbers_of_the_exam_are_the_ones_that_came_out(name: str) -> None:
     exam = json.loads((root / "lab" / "exam.json").read_text(encoding="utf-8"))
     text = " ".join((root / name).read_text(encoding="utf-8").split())
     asks, cuts = exam["a person would look"], exam["it would cut"]
+    roots = exam["of those, the root user"]
     said = (f"asked a person {asks} times and cut {cuts}.", f"una persona {asks} veces y habría cortado {cuts}.")
     assert f"{exam['read'] + exam['repeated']:,}" in text
     assert exam["unreadable"] == 0
     assert any(line in text for line in said)
+    assert any(line in text for line in (f"The other {roots} are the root user", f"Los otros {roots} son el usuario raíz"))
