@@ -213,7 +213,8 @@ class Elsewhere(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(out)
 
-    def log_message(self, *_: Any) -> None: ...
+    def log_message(self, *_: Any) -> None:
+        """Quiet: the default writes every request to the screen."""
 
 
 @pytest.fixture
