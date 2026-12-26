@@ -1,0 +1,17 @@
+# Two places hold AWS key ids on purpose, and none of them opens anything. Everywhere else the rules stay whole.
+#   tests/data/stratus/  records that Datadog published. Their session tokens expired in 2024.
+#   lab/results.json     what happened in a simulated account, which made up its own keys.
+[extend]
+useDefault = true
+
+[[rules]]
+id = "aws-access-token"
+[[rules.allowlists]]
+description = "Published records and a simulated account"
+paths = ['''^tests/data/stratus/[a-z0-9.-]+\.json$''', '''^lab/results\.json$''']
+
+[[rules]]
+id = "generic-api-key"
+[[rules.allowlists]]
+description = "The clientToken of a published record: a number that keeps a call from running twice"
+paths = ['''^tests/data/stratus/[a-z0-9.-]+\.json$''']

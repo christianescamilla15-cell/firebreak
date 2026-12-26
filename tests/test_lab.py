@@ -206,3 +206,15 @@ def test_firebreak_knows_its_own_requests(account: Account) -> None:
 def test_the_table_in_the_readme_is_the_one_that_came_out(language: str) -> None:
     file = Path(__file__).parents[1] / ("README.md" if language == "en" else "README.es.md")
     assert table(language) in file.read_text(encoding="utf-8")
+
+
+@pytest.mark.parametrize("name", ["README.md", "README.es.md"])
+def test_the_numbers_of_the_exam_are_the_ones_that_came_out(name: str) -> None:
+    root = Path(__file__).parents[1]
+    exam = json.loads((root / "lab" / "exam.json").read_text(encoding="utf-8"))
+    text = " ".join((root / name).read_text(encoding="utf-8").split())
+    asks, cuts = exam["a person would look"], exam["it would cut"]
+    said = (f"asked a person {asks} times and cut {cuts}.", f"una persona {asks} veces y habría cortado {cuts}.")
+    assert f"{exam['read'] + exam['repeated']:,}" in text
+    assert exam["unreadable"] == 0
+    assert any(line in text for line in said)
