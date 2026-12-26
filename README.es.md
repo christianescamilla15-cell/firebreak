@@ -10,7 +10,8 @@
 
 Casi nunca. Para entonces esa clave ya abrió sesiones, creó otros usuarios y cambió lo que ejecuta una función, y todo eso
 funciona sin ella. Firebreak lee los registros de la cuenta conforme llegan, nota el robo, sigue el rastro de todo lo que la clave
-abrió o creó, y lo corta completo, empezando por la raíz. Un modelo de lenguaje puede explicar un caso. No puede tocar nada.
+abrió o creó, y lo corta completo, empezando por la raíz. Un modelo de lenguaje puede explicar un caso, en Amazon Bedrock y sin
+clave que guardar. No puede tocar nada.
 
 ## Qué cambia
 
@@ -132,7 +133,8 @@ en [docs/adr](docs/adr), en inglés, igual que el resto de los documentos.
 - **Nunca ha corrido en una cuenta real de AWS.** El despliegue está escrito y revisado con pruebas y con cdk-nag, y nunca se ha montado.
 - **Los tiempos de los servicios que nadie midió son supuestos**, igual que los tres segundos que tarda en pensar.
 - **Sólo lee lo que escribe CloudTrail.** Lo que pasa dentro de una máquina o de una base de datos no lo ve.
-- **El modelo nunca ha leído un caso de verdad.** Su parte se prueba con respuestas inventadas, también malintencionadas.
+- **El modelo nunca ha leído un caso de verdad.** Las llamadas a Amazon Bedrock y a Anthropic se prueban contra un doble, con
+  respuestas inventadas, también malintencionadas.
 - **No recupera lo que ya se llevaron.** Nada lo hace. Cambia todos los secretos que el informe diga que se leyeron.
 
 ## Más

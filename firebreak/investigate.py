@@ -170,22 +170,38 @@ def _texts(value: Any) -> list[str]:
     return [x for x in value if isinstance(x, str)] if isinstance(value, list) else []
 
 
-class Claude:
-    """Asks Claude. Needs `pip install firebreak[claude]` and a key in the environment."""
+SECOND = "claude-opus-4-8"
+_PROFILE = re.compile(r"([a-z]+)\.anthropic\.[\w.:-]+")
 
-    def __init__(self, client: Any = None, model: str = "claude-opus-5-6") -> None:
+
+def in_bedrock(model: str) -> list[str]:
+    """What may be called in Amazon Bedrock for that name: itself and who reads the case if it declines. Nothing if it isn't there."""
+    if "anthropic." not in model:
+        return []
+    if (found := _PROFILE.fullmatch(model)) is None:
+        raise ValueError(f"{model}: Bedrock is asked for a profile, such as global.anthropic.claude-opus-5-6")
+    return list(dict.fromkeys((model, f"{found[1]}.anthropic.{SECOND}")))
+
+
+class Claude:
+    """Asks Claude: in Amazon Bedrock with the role we already have, or at Anthropic with a key. Needs `pip install firebreak[claude]`."""
+
+    def __init__(self, client: Any = None, model: str = "claude-opus-5-6", region: str = "us-east-1") -> None:
+        there = in_bedrock(model)
+        # These cases are about attacks: if one model declines to read one, another may. Anthropic's servers see to it; Bedrock's don't.
+        self.more: dict[str, Any] = {} if there else {"betas": ["server-side-fallback-2026-07-01"], "fallbacks": "default"}
         if client is None:
             import anthropic
 
-            client = anthropic.Anthropic(timeout=90.0)
+            others = [anthropic.BetaRefusalFallbackMiddleware([{"model": other}], betas=()) for other in there[1:]]
+            client = anthropic.AnthropicBedrock(aws_region=region, timeout=90.0, middleware=others) if there else anthropic.Anthropic(timeout=90.0)
         self.client, self.model = client, model
 
     def ask(self, dossier: Mapping[str, Any]) -> Mapping[str, Any]:
         answer = self.client.beta.messages.create(
             model=self.model,
             max_tokens=16000,
-            betas=["server-side-fallback-2026-07-01"],
-            fallbacks="default",  # these cases are about attacks: if one model declines to read it, another one may
+            **self.more,
             system=SYSTEM,
             output_config={"effort": "medium", "format": {"type": "json_schema", "schema": FORM}},
             messages=[{"role": "user", "content": json.dumps(dossier, ensure_ascii=False)}],

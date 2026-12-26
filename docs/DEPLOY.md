@@ -58,9 +58,31 @@ Settings go in `cdk.json`, under `settings`. A name it doesn't know stops it: a 
 | `FIREBREAK_TRAIL_PREFIX` | the folder of the trail inside that bucket, if it has one | none |
 | `FIREBREAK_LEARN_DAYS` | how much of it to read | `8` |
 | `FIREBREAK_REGIONS` | regions to read from that bucket | `us-east-1` |
-| `FIREBREAK_MODEL` | a Claude model that explains each case. It is paid | none |
+| `FIREBREAK_MODEL` | a Claude model that explains each case, in Bedrock or at Anthropic. It is paid | none |
 
-The key for the model goes in a secret of the home account, and its ARN in `-c model_key=arn:aws:secretsmanager:…`.
+## If a model is going to explain the cases
+
+The name of the model says where it is asked.
+
+**In Amazon Bedrock**, `FIREBREAK_MODEL=global.anthropic.claude-opus-5-6`, or `us.` to stay in the United States. This is the
+one to choose: it is called with the role Firebreak already has, so there is no key to keep, to renew or to be stolen. The
+role may ask that model, and `claude-opus-4-8` when the first one declines to read a case, and nothing else.
+
+- The home account needs access to both models.
+- Claude Opus 5.6 only answers there if the account keeps prompts and answers for 30 days, unless AWS agrees otherwise
+  ([why](https://platform.claude.com/docs/en/build-with-claude/claude-on-amazon-bedrock-legacy#data-retention)). That setting is for
+  the whole account and region, one more reason for Firebreak to live alone in its own. Claude Opus 5.5 doesn't ask for it.
+- If your organization closes regions with a policy, Bedrock will answer that it isn't authorized, because it sends each
+  request to the region that has room. AWS explains
+  [the exception](https://docs.aws.amazon.com/bedrock/latest/userguide/geographic-cross-region-inference.html), which goes by
+  `bedrock:InferenceProfileArn` and opens those regions for nothing else.
+
+**At Anthropic**, `FIREBREAK_MODEL=claude-opus-5-6`, with the key in a secret of the home account and its ARN in
+`-c model_key=arn:aws:secretsmanager:…`.
+
+Either way the model reads aliases, and if it doesn't answer, the report goes out without it.
+
+## While it learns
 
 Learning takes a while: on a laptop it reads between 40,000 and 110,000 records a minute, and a small machine will read fewer.
 In the meantime the queue keeps what arrives.

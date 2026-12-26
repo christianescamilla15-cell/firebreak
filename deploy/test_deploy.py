@@ -84,10 +84,37 @@ def test_the_settings_it_gets_are_settings_it_knows(stacks: dict[str, Any]) -> N
     assert Settings.load(given).acts == "no"
 
 
+KEY = f"arn:aws:secretsmanager:us-east-1:{HOME}:secret:model-AbCdEf"
+
+
+def with_model(model: str, out: Path, **more: str) -> dict[str, Any]:
+    deploy.build({**CONTEXT, "settings": {"FIREBREAK_MODEL": model}, **more}, str(out)).synth()
+    home: dict[str, Any] = json.loads((out / "firebreak-home.template.json").read_text())["Resources"]
+    return home
+
+
+def test_in_bedrock_there_is_no_key_and_only_that_model_can_be_asked(stacks: dict[str, Any], tmp_path: Path) -> None:
+    home = with_model("us.anthropic.claude-opus-5-6", tmp_path)
+    assert "Secrets" not in of(home, "AWS::ECS::TaskDefinition")[0]["ContainerDefinitions"][0]
+    said = {s["Sid"]: s for s in allowed(home) if "bedrock:InvokeModel" in s["Action"]}
+    routes = [f"arn:aws:bedrock:us-east-1:{HOME}:inference-profile/us.anthropic.{m}" for m in ("claude-opus-5-6", "claude-opus-4-8")]
+    assert said["AskAModel"]["Resource"] == routes
+    routed = said["WhereverItIsRouted"]
+    assert routed["Condition"] == {"StringEquals": {"bedrock:InferenceProfileArn": routes}}  # never straight to a model
+    assert all(r.split("/")[1] in ("anthropic.claude-opus-5-6", "anthropic.claude-opus-4-8") for r in routed["Resource"])
+    assert "bedrock" not in json.dumps(allowed(stacks["firebreak-home"]))  # and without a model, nothing
+
+
+@pytest.mark.parametrize(("model", "key"), [
+    ("claude-opus-5-6", ""), ("global.anthropic.claude-opus-5-6", KEY), ("", KEY), ("anthropic.claude-opus-5-6", ""),
+])  # fmt: skip
+def test_a_model_and_a_key_that_do_not_go_together(model: str, key: str, tmp_path: Path) -> None:
+    with pytest.raises(SystemExit, match="Bedrock"):
+        with_model(model, tmp_path, model_key=key)
+
+
 def test_the_key_for_the_model_is_a_secret_or_there_is_none(stacks: dict[str, Any], tmp_path: Path) -> None:
-    key = f"arn:aws:secretsmanager:us-east-1:{HOME}:secret:model-AbCdEf"
-    deploy.build({**CONTEXT, "model_key": key}, str(tmp_path)).synth()
-    paid = json.loads((tmp_path / "firebreak-home.template.json").read_text())["Resources"]
+    key, paid = KEY, with_model("claude-opus-5-6", tmp_path, model_key=KEY)
     (box,) = of(paid, "AWS::ECS::TaskDefinition")[0]["ContainerDefinitions"]
     assert box["Secrets"] == [{"Name": "ANTHROPIC_API_KEY", "ValueFrom": key}]
     assert "Secrets" not in of(stacks["firebreak-home"], "AWS::ECS::TaskDefinition")[0]["ContainerDefinitions"][0]

@@ -9,6 +9,6 @@ First version.
 - Cuts from above the account, with a policy of the organization, and a freeze that ends by itself.
 - One answer for a whole case: «attack» or «honest».
 - A chained ledger, with which a process picks up what the one before left half done.
-- A reading by a model, optional, that sees aliases and decides nothing.
+- A reading by a model, optional, that sees aliases and decides nothing: in Amazon Bedrock with a role, or at Anthropic with a key.
 - Twelve attacks and nine honest days against an emulated account, with the delays measured in AWS.
 - The deployment for three accounts, in CDK. Never put up in a real one.
