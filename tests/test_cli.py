@@ -28,6 +28,17 @@ def test_reading_a_folder_of_old_records(tmp_path: Path, capsys: pytest.CaptureF
     assert "`block_user:spare`" in said
 
 
+def test_the_same_reading_for_another_program(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
+    (tmp_path / "a.json").write_text(json.dumps({"Records": [*alarm(0), new_user("spare", minute=2), {"eventName": 1}]}))
+    assert main(["read", "--json", str(tmp_path)]) == 1
+    said = json.loads(capsys.readouterr().out)
+    assert (said["read"], said["unreadable"], said["acts_at"], len(said["cases"])) == (3, 1, 100, 1)
+    case = said["cases"][0]
+    assert sum(s["points"] for s in case["signs"]) == case["points"]
+    assert {"do": "block_user:spare", "why": "it was created during the attack"} in case["steps"]
+    assert "credential-" not in str(case), "the aliases are for the model"
+
+
 def test_nothing_to_tell(tmp_path: Path, capsys: pytest.CaptureFixture[str]) -> None:
     (tmp_path / "a.json").write_text(json.dumps({"Records": [record("ListUsers")]}))
     assert main(["read", str(tmp_path / "a.json")]) == 0

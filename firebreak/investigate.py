@@ -238,6 +238,21 @@ def report(case: Case, engine: Engine, done: Iterable[Done], reader: Reader | No
     return "\n".join(lines) + "\n"
 
 
+def facts(case: Case, engine: Engine, done: Iterable[Done]) -> dict[str, Any]:
+    """The same report for another program: names as they are, no opinion and nothing done."""
+    done = [d for d in done if engine.now_in(d.case) == case.id]
+    body, alias = dossier(case, engine, done)
+    return {
+        "id": case.id,
+        "points": case.points,
+        "from": case.start.isoformat(),
+        "to": case.last.isoformat(),
+        "signs": [{k: s[k] for k in ("sign", "means", "minute", "points")} for s in body["signs"]],
+        "credentials": [{**one, **{k: alias.back(one[k]) for k in ("id", "of", "came from") if k in one}} for one in body["credentials"]],
+        "steps": [{"do": d.step.id, "why": d.step.why} for d in done],
+    }
+
+
 def _opinion(reader: Reader, body: Mapping[str, Any], alias: Aliases) -> list[str]:
     try:
         return opinion(read(reader.ask(body), body, alias), len(body["calls"]))
