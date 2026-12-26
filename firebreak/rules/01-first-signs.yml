@@ -1,0 +1,144 @@
+title: A key left as bait was used
+name: decoy_key
+level: critical
+tags: [attack.credential-access, attack.t1552]
+description: >
+  Nobody has a reason to hold this key, let alone use it. It is the only rule that is enough by itself.
+detection:
+  bait: {firebreak.decoy: true}
+  condition: bait
+---
+title: The account's root user did something
+name: root_used
+level: high
+tags: [attack.privilege-escalation, attack.t1078.004]
+description: Root can't be limited by any policy. Day-to-day work never needs it.
+detection:
+  root: {userIdentity.type: Root}
+  service: {eventType: AwsServiceEvent}
+  invoked: {userIdentity.invokedBy|exists: true}
+  condition: root and not service and not invoked
+---
+title: Console login without a second factor
+name: login_without_mfa
+level: medium
+tags: [attack.initial-access, attack.t1078.004]
+description: A password alone is one leak away from being somebody else's.
+detection:
+  login: {eventName: ConsoleLogin, responseElements.ConsoleLogin: Success, userIdentity.type: [IAMUser, Root]}
+  second: {additionalEventData.MFAUsed: 'Yes'}
+  condition: login and not second
+---
+title: A tool made for attacking or hunting secrets
+name: attack_tool
+level: high
+tags: [attack.discovery, attack.t1580]
+description: >
+  The name of a program is written by whoever runs it, so its absence means nothing. But many don't bother to change it:
+  the 2026 breach of the European Commission started with TruffleHog checking keys.
+detection:
+  tool:
+    userAgent|contains: [trufflehog, pacu, cloudfox, scoutsuite, enumerate-iam, kali, parrot, blackarch, s3scanner, cloudsplaining]
+  condition: tool
+---
+title: Read call
+name: looks_around
+hidden: true
+tags: [attack.discovery]
+description: Feeds the pattern below.
+detection:
+  read: {eventName|startswith: [Describe, List, Get]}
+  data: {eventName: [GetObject, GetSecretValue, GetParameter, GetParameters, GetSessionToken, GetFederationToken]}
+  condition: read and not data
+---
+title: Many different questions in a few minutes
+name: looking_around
+level: medium
+tags: [attack.discovery, attack.t1580, attack.t1087.004]
+description: Whoever just got in doesn't know where they are, and asks. Terraform does it too, so alone it isn't much.
+correlation:
+  type: value_count
+  rules: [looks_around]
+  group-by: [userIdentity.arn]
+  timespan: 10m
+  condition: {field: eventName, gte: 15}
+---
+title: Denied call
+name: denied
+hidden: true
+tags: [attack.discovery]
+description: Feeds the pattern below.
+detection:
+  refused: {errorCode|contains: [AccessDenied, Unauthorized]}
+  condition: refused
+---
+title: Trying door after door
+name: trying_doors
+level: medium
+tags: [attack.discovery, attack.t1580]
+description: A program is denied the same thing many times. A stranger is denied many different things.
+correlation:
+  type: value_count
+  rules: [denied]
+  group-by: [userIdentity.arn]
+  timespan: 10m
+  condition: {field: eventName, gte: 6}
+---
+title: Any call by somebody with a name
+name: any_call
+hidden: true
+tags: [attack.initial-access]
+description: Feeds the habits below.
+detection:
+  someone: {userIdentity.type: [IAMUser, AssumedRole]}
+  service: {userIdentity.invokedBy|exists: true}
+  condition: someone and not service
+---
+title: From a network it had never used
+name: new_network
+level: medium
+tags: [attack.initial-access, attack.t1078.004]
+description: >
+  A key stolen from a server or a laptop almost always wakes up somewhere else. It needs a week of habits before it says
+  anything.
+correlation:
+  type: new_value
+  rules: [any_call]
+  group-by: [firebreak.owner]
+  timespan: 7d
+  condition: {field: firebreak.network}
+---
+title: In a region it had never used
+name: new_region
+level: medium
+tags: [attack.defense-evasion, attack.t1535]
+description: Mining and copies go where nobody looks.
+correlation:
+  type: new_value
+  rules: [any_call]
+  group-by: [firebreak.owner]
+  timespan: 7d
+  condition: {field: awsRegion}
+---
+title: A service it had never touched
+name: new_service
+level: low
+tags: [attack.discovery]
+description: Weak alone. Next to a new network, it says the hands changed.
+correlation:
+  type: new_value
+  rules: [any_call]
+  group-by: [firebreak.owner]
+  timespan: 7d
+  condition: {field: eventSource}
+---
+title: Somebody is using Firebreak's own role
+name: impostor
+level: critical
+tags: [attack.defense-evasion, attack.t1078.004]
+description: >
+  Whoever can cut access is worth stealing. Every call it makes is written down first, so a call with its name that isn't
+  in the ledger was made by somebody else.
+detection:
+  mask: {firebreak.impostor: true}
+  condition: mask

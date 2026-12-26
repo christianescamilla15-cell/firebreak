@@ -1,0 +1,143 @@
+title: Read a secret
+name: reads_secret
+hidden: true
+tags: [attack.credential-access]
+description: Feeds the pattern below.
+detection:
+  read: {eventName: [GetSecretValue, GetParameter, GetParameters]}
+  condition: read
+---
+title: Secret after secret
+name: secrets_swept
+level: high
+tags: [attack.credential-access, attack.t1555.006]
+description: A program reads its two or three. Going through the drawer is something else.
+correlation:
+  type: value_count
+  rules: [reads_secret]
+  group-by: [userIdentity.arn]
+  timespan: 10m
+  condition: {field: firebreak.secrets, gte: 8}
+---
+title: Secrets by the batch
+name: secrets_in_bulk
+level: medium
+tags: [attack.credential-access, attack.t1555.006]
+description: One call, up to twenty secrets, chosen by a filter instead of by name.
+detection:
+  batch: {eventName: BatchGetSecretValue, requestParameters.filters|exists: true}
+  condition: batch
+---
+title: Asked for a Windows password
+name: asks_password
+hidden: true
+tags: [attack.credential-access]
+description: Feeds the pattern below.
+detection:
+  ask: {eventName: GetPasswordData}
+  condition: ask
+---
+title: The Windows password of one machine after another
+name: passwords_swept
+level: medium
+tags: [attack.credential-access, attack.t1552.005]
+description: Even denied, nobody asks for thirty by mistake.
+correlation:
+  type: value_count
+  rules: [asks_password]
+  group-by: [userIdentity.arn]
+  timespan: 10m
+  condition: {field: requestParameters.instanceId, gte: 5}
+---
+title: Read an instance's startup script
+name: reads_startup
+hidden: true
+tags: [attack.discovery]
+description: Feeds the pattern below.
+detection:
+  read: {eventName: DescribeInstanceAttribute, requestParameters.attribute: userData}
+  condition: read
+---
+title: The startup scripts of one machine after another
+name: startups_swept
+level: medium
+tags: [attack.credential-access, attack.t1552.005]
+description: People leave passwords in them.
+correlation:
+  type: value_count
+  rules: [reads_startup]
+  group-by: [userIdentity.arn]
+  timespan: 10m
+  condition: {field: requestParameters.instanceId, gte: 5}
+---
+title: Data shared with somebody outside
+name: shared_outside
+level: high
+tags: [attack.exfiltration, attack.t1537]
+description: >
+  A disk, an image, a database copy or a bucket opened to another account or to everyone. Nothing is downloaded, so there
+  is no traffic to notice.
+detection:
+  share:
+    eventName:
+      - ModifySnapshotAttribute
+      - ModifyImageAttribute
+      - ModifyDBSnapshotAttribute
+      - ModifyDBClusterSnapshotAttribute
+      - AssociateResourceShare
+      - CreateResourceShare
+      - PutBucketPolicy
+      - PutKeyPolicy
+    firebreak.shares: true
+  failed: {errorCode|exists: true}
+  condition: share and not failed
+---
+title: The lock against public buckets was removed
+name: lock_removed
+level: medium
+tags: [attack.exfiltration, attack.t1562.007]
+description: The step before making a bucket public.
+detection:
+  remove: {eventName: [DeletePublicAccessBlock, DeleteBucketPublicAccessBlock, DeleteAccountPublicAccessBlock]}
+  condition: remove
+---
+title: Remote access opened to the whole internet
+name: open_to_world
+level: medium
+tags: [attack.persistence, attack.t1562.007]
+description: Bots find it within minutes.
+detection:
+  port:
+    eventName: AuthorizeSecurityGroupIngress
+    requestParameters.fromPort: [22, 3389]
+    requestParameters.cidrIp|endswith: /0
+  items:
+    eventName: AuthorizeSecurityGroupIngress
+    requestParameters.ipPermissions.items.fromPort: [22, 3389]
+    requestParameters.ipPermissions.items.ipRanges.items.cidrIp|endswith: /0
+  condition: port or items
+---
+title: Call with the credentials of a machine, from the internet
+name: machine_calls
+hidden: true
+tags: [attack.credential-access]
+description: Feeds the pattern below. Private addresses are left out, because a machine uses both.
+detection:
+  machine: {userIdentity.type: AssumedRole, userIdentity.arn|re: '/i-[0-9a-f]{8,17}$'}
+  private: {sourceIPAddress|cidr: 10.0.0.0/8}
+  private_b: {sourceIPAddress|cidr: 172.16.0.0/12}
+  private_c: {sourceIPAddress|cidr: 192.168.0.0/16}
+  named: {sourceIPAddress|contains: [AWS, amazonaws]}
+  condition: machine and not private and not private_b and not private_c and not named
+---
+title: The credentials of one machine, used from two places
+name: machine_in_two_places
+level: high
+tags: [attack.credential-access, attack.t1552.005]
+description: A machine doesn't move. Its credentials left it.
+correlation:
+  type: value_count
+  rules: [machine_calls]
+  group-by: [userIdentity.arn]
+  timespan: 6h
+  condition: {field: firebreak.network, gte: 2}

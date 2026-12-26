@@ -1,0 +1,134 @@
+title: Machines made for mining or for training models
+name: expensive_machines
+level: medium
+tags: [attack.impact, attack.t1496]
+description: One costs hundreds a day, and an attacker doesn't start one.
+detection:
+  gpu: {eventName: [RunInstances, RequestSpotInstances, CreateFleet], requestParameters.instanceType|re: '^(p[2-6]|g[3-7]|trn|inf|dl)[0-9a-z-]*\.'}
+  condition: gpu
+---
+title: Access to AI models was requested or accepted
+name: models_unlocked
+level: medium
+tags: [attack.impact, attack.t1496]
+description: Stolen accounts are resold as cheap access to models.
+detection:
+  unlock: {eventName: [PutUseCaseForModelAccess, PutFoundationModelEntitlement, CreateFoundationModelAgreement]}
+  failed: {errorCode|exists: true}
+  condition: unlock and not failed
+---
+title: Question to a model
+name: asks_model
+hidden: true
+tags: [attack.impact]
+description: Feeds the pattern below.
+detection:
+  ask: {eventSource: bedrock.amazonaws.com, eventName: [InvokeModel, InvokeModelWithResponseStream, Converse, ConverseStream]}
+  condition: ask
+---
+title: Trying one model after another
+name: models_tried
+level: medium
+tags: [attack.impact, attack.t1496]
+description: A program knows which model it uses. Whoever stole the key is finding out which ones answer.
+correlation:
+  type: value_count
+  rules: [asks_model]
+  group-by: [userIdentity.arn]
+  timespan: 15m
+  condition: {field: requestParameters.modelId, gte: 4}
+---
+title: Object rewritten with a key only the caller has
+name: rewrites_locked
+hidden: true
+tags: [attack.impact]
+description: Feeds the pattern below. Needs S3 data events.
+detection:
+  write: {eventName: [CopyObject, PutObject], requestParameters.x-amz-server-side-encryption-customer-algorithm|exists: true}
+  condition: write
+---
+title: Files being locked, one after another
+name: locked_for_ransom
+level: high
+tags: [attack.impact, attack.t1486]
+description: AWS doesn't keep that key, so nobody but the caller can open them again. Needs S3 data events.
+correlation:
+  type: event_count
+  rules: [rewrites_locked]
+  group-by: [userIdentity.arn]
+  timespan: 5m
+  condition: {gte: 10}
+---
+title: The way back was removed
+name: no_way_back
+level: medium
+tags: [attack.impact, attack.t1490]
+description: Versions suspended, backups deleted or keys scheduled to disappear. Usually the step before the ransom note.
+detection:
+  versions: {eventName: PutBucketVersioning, requestParameters.VersioningConfiguration.Status: Suspended}
+  backups: {eventName: [DeleteRecoveryPoint, DeleteBackupVault, DeleteDBClusterSnapshot]}
+  keys: {eventName: [ScheduleKeyDeletion, DisableKey]}
+  condition: versions or backups or keys
+---
+title: Takes over a machine
+name: enters_machine
+hidden: true
+tags: [attack.lateral-movement]
+description: Feeds the pattern below.
+detection:
+  session: {eventName: [StartSession, SendSSHPublicKey, SendSerialConsoleSSHPublicKey]}
+  condition: session
+---
+title: From one machine to the next
+name: machine_after_machine
+level: medium
+tags: [attack.lateral-movement, attack.t1021.007]
+description: Three machines entered by hand in ten minutes is a search, not a repair.
+correlation:
+  type: event_count
+  rules: [enters_machine]
+  group-by: [userIdentity.arn]
+  timespan: 10m
+  condition: {gte: 3}
+---
+title: The emergency console was switched on for the whole account
+name: serial_console
+level: medium
+tags: [attack.lateral-movement, attack.t1021]
+description: It goes around the network rules, and most accounts never need it.
+detection:
+  enable: {eventName: EnableSerialConsoleAccess}
+  condition: enable
+---
+title: A command was run on machines from outside
+name: remote_command
+level: low
+tags: [attack.execution, attack.t1651]
+description: Operations do this every day.
+detection:
+  run: {eventName: SendCommand}
+  condition: run
+---
+title: A session opened from another session
+name: session_from_session
+hidden: true
+tags: [attack.lateral-movement]
+description: Feeds the pattern below.
+detection:
+  assume: {eventName: AssumeRole, userIdentity.type: AssumedRole}
+  failed: {errorCode|exists: true}
+  condition: assume and not failed
+---
+title: From role to role to role
+name: role_after_role
+level: medium
+tags: [attack.lateral-movement, attack.t1550.001]
+description: >
+  Chaining roles renews access without the first key, for as long as somebody keeps doing it. Pipelines chain one from
+  another; five in a row from the same place is somebody staying.
+correlation:
+  type: event_count
+  rules: [session_from_session]
+  group-by: [sourceIPAddress]
+  timespan: 30m
+  condition: {gte: 5}

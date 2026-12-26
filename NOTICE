@@ -1,0 +1,6 @@
+Firebreak
+Copyright (c) 2026 Christian Hernández Escamilla
+
+tests/data/stratus/ holds records from DataDog's stratus-red-team, copyright Datadog, Inc., under the Apache License 2.0
+(tests/data/stratus/LICENSE). Taken unchanged from commit 2b63bed6d0d976b03e5124011ac9d53a9e6ecdf2, folder
+docs/detonation-logs: https://github.com/DataDog/stratus-red-team

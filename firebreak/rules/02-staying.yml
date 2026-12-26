@@ -1,0 +1,118 @@
+title: A key made for somebody else
+name: key_for_another
+level: medium
+tags: [attack.persistence, attack.t1098.001]
+description: The second way in. It keeps working after the first one is found and closed.
+detection:
+  key: {eventName: CreateAccessKey, firebreak.for_another: true}
+  failed: {errorCode|exists: true}
+  condition: key and not failed
+---
+title: A console password set for somebody else
+name: password_for_another
+level: medium
+tags: [attack.persistence, attack.t1098.001]
+description: Same as a key, but it also opens the console.
+detection:
+  password: {eventName: [CreateLoginProfile, UpdateLoginProfile], firebreak.for_another: true}
+  failed: {errorCode|exists: true}
+  condition: password and not failed
+---
+title: A new user
+name: user_created
+level: low
+tags: [attack.persistence, attack.t1136.003]
+description: Happens when people join. It matters next to the others.
+detection:
+  user: {eventName: CreateUser}
+  failed: {errorCode|exists: true}
+  condition: user and not failed
+---
+title: Full control was handed out
+name: all_powers
+level: medium
+tags: [attack.privilege-escalation, attack.t1098.003]
+description: AdministratorAccess, or a policy that says the same in other words.
+detection:
+  attach:
+    eventName: [AttachUserPolicy, AttachRolePolicy, AttachGroupPolicy]
+    requestParameters.policyArn|endswith: [':policy/AdministratorAccess', ':policy/IAMFullAccess']
+  write:
+    eventName: [PutUserPolicy, PutRolePolicy, PutGroupPolicy, CreatePolicyVersion, CreatePolicy]
+    firebreak.everything: true
+  failed: {errorCode|exists: true}
+  condition: (attach or write) and not failed
+---
+title: New user, full control and a way in, all in a row
+name: backdoor_admin
+level: medium
+tags: [attack.persistence, attack.t1136.003, attack.t1098.003]
+description: >
+  Hiring an administrator looks like this too. That is why it asks for a person instead of acting, unless something else
+  is odd: the network, the hour before, the key it was done with.
+correlation:
+  type: temporal
+  rules: [user_created, all_powers, key_for_another]
+  group-by: [firebreak.owner]
+  timespan: 15m
+---
+title: A role now trusts somebody outside
+name: door_opened
+level: high
+tags: [attack.persistence, attack.t1098.001]
+description: Whoever controls that other account can come back whenever they like, with no key to find.
+detection:
+  trust: {eventName: [CreateRole, UpdateAssumeRolePolicy], firebreak.shares: true}
+  failed: {errorCode|exists: true}
+  condition: trust and not failed
+---
+title: A certificate authority of somebody's own was trusted
+name: outside_authority
+level: high
+tags: [attack.persistence, attack.t1098.001]
+description: With IAM Roles Anywhere or a new identity provider, whoever signs decides who gets in.
+detection:
+  authority: {eventName: [CreateTrustAnchor, UpdateTrustAnchor, CreateSAMLProvider, CreateOpenIDConnectProvider]}
+  failed: {errorCode|exists: true}
+  condition: authority and not failed
+---
+title: A federation token
+name: federation_token
+level: medium
+tags: [attack.persistence, attack.t1550.001]
+description: Lasts up to 36 hours and survives the key it was made with being switched off. Almost nobody uses it for work.
+detection:
+  token: {eventName: GetFederationToken}
+  failed: {errorCode|exists: true}
+  condition: token and not failed
+---
+title: A function's code, or what it loads, was changed
+name: function_changed
+level: low
+tags: [attack.persistence, attack.t1525, attack.t1648]
+description: >
+  Every deployment does this. But a function runs with its own role: in the intrusion Sysdig described in February 2026,
+  changing one was the step from a test key to administrator.
+detection:
+  change: {eventName: [UpdateFunctionCode, UpdateFunctionConfiguration]}
+  failed: {errorCode|exists: true}
+  condition: change and not failed
+---
+title: Anybody can call this function
+name: function_open
+level: high
+tags: [attack.persistence, attack.t1546]
+description: A function open to another account, or to everyone, is a door with the role of the function behind it.
+detection:
+  permission: {eventName: AddPermission, eventSource: lambda.amazonaws.com, firebreak.shares: true}
+  failed: {errorCode|exists: true}
+  condition: permission and not failed
+---
+title: What an instance runs when it starts was changed
+name: startup_changed
+level: medium
+tags: [attack.execution, attack.t1059]
+description: User data runs as the administrator of the machine.
+detection:
+  change: {eventName: ModifyInstanceAttribute, requestParameters.userData|exists: true}
+  condition: change

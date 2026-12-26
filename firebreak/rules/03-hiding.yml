@@ -1,0 +1,59 @@
+title: The record of what happens was switched off
+name: trail_silenced
+level: high
+tags: [attack.defense-evasion, attack.t1562.008]
+description: Somebody who has nothing to hide seldom needs the cameras off. Trying counts, even when it is denied.
+detection:
+  stop: {eventName: [StopLogging, DeleteTrail]}
+  blind: {eventName: PutEventSelectors, requestParameters.eventSelectors.includeManagementEvents: false}
+  condition: stop or blind
+---
+title: An alarm was taken down
+name: alarm_removed
+level: medium
+tags: [attack.defense-evasion, attack.t1562.001]
+description: GuardDuty, Config, network and DNS records, and the record of what was asked to a model.
+detection:
+  delete:
+    eventName:
+      - DeleteDetector
+      - DisassociateFromMasterAccount
+      - StopConfigurationRecorder
+      - DeleteConfigurationRecorder
+      - DeleteFlowLogs
+      - DeleteResolverQueryLogConfig
+      - DeleteModelInvocationLoggingConfiguration
+      - DisableSecurityHub
+  detector: {eventName: UpdateDetector, requestParameters.enable: false}
+  condition: delete or detector
+---
+title: The records will delete themselves soon
+name: records_expire
+level: medium
+tags: [attack.defense-evasion, attack.t1562.008]
+description: A short expiry on the bucket where the trail is kept erases it without calling anything «delete».
+detection:
+  expiry: {eventName: [PutBucketLifecycle, PutBucketLifecycleConfiguration], requestParameters.bucketName|contains: [trail, log]}
+  condition: expiry
+---
+title: The account tried to leave the organization
+name: leaving_home
+level: high
+tags: [attack.defense-evasion, attack.t1562]
+description: Outside the organization none of its limits apply.
+detection:
+  leave: {eventName: LeaveOrganization}
+  condition: leave
+---
+title: Somebody is undoing a cut
+name: cut_undone
+level: high
+tags: [attack.defense-evasion, attack.t1562]
+description: >
+  A change in IAM takes seconds to apply, and whoever is being cut can use them to take it back. It isn't enough alone:
+  a person cleaning up by hand looks the same.
+detection:
+  undo:
+    eventName: [DeleteUserPolicy, DeleteRolePolicy, PutUserPolicy, PutRolePolicy, UpdateAccessKey]
+    firebreak.undoes: true
+  condition: undo
