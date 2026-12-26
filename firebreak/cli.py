@@ -1,4 +1,4 @@
-"""firebreak read trail/*.json.gz     what it would have noticed in records you already have
+"""firebreak read trail/*.json.gz     what it would have noticed in records you already have (--json for another program)
 firebreak rules                     every rule, and the techniques it covers
 firebreak check ledger.jsonl        whether anybody touched the ledger
 firebreak watch                     stays up and looks after an account (docs/DEPLOY.md)"""
@@ -15,7 +15,7 @@ from typing import Any
 from .desk import RULES
 from .engine import CUT, OPEN, Engine
 from .events import Unreadable, records
-from .investigate import report
+from .investigate import facts, report
 from .ledger import check
 from .respond import Done, plan
 from .sigma import Book, Pattern, Rule, load
@@ -33,7 +33,7 @@ def documents(paths: Iterable[Path]) -> Iterator[Any]:
             yield from records(json.loads(body))
 
 
-def _read(paths: list[Path]) -> int:
+def _read(paths: list[Path], as_json: bool = False) -> int:
     engine = Engine(load(RULES))
     everything = sorted(documents(paths), key=lambda r: str(r.get("eventTime")) if isinstance(r, dict) else "")
     for record in everything:
@@ -42,6 +42,12 @@ def _read(paths: list[Path]) -> int:
         except Unreadable:
             continue
     cases = sorted((c for c in engine.cases.values() if c.points >= OPEN), key=lambda c: -c.points)
+    if as_json:
+        told = [facts(c, engine, [Done(step, "waiting", c.last, c.id) for step in plan(c, engine)]) for c in cases]
+        print(
+            json.dumps({"read": engine.read, "repeated": engine.repeated, "unreadable": engine.unreadable, "acts_at": CUT, "cases": told}, indent=2)
+        )
+        return 1 if cases else 0
     print(f"{engine.read} records read, {engine.repeated} repeated, {engine.unreadable} unreadable. {len(cases)} cases.\n")
     for case in cases:
         state = f"it takes {CUT} to act alone" if case.points < CUT else "nothing was done: these are old records"
@@ -63,6 +69,8 @@ def coverage(book: Book) -> str:
 
 def main(args: list[str] | None = None) -> int:
     match sys.argv[1:] if args is None else args:
+        case ["read", "--json", *paths] if paths:
+            return _read([Path(p) for p in paths], as_json=True)
         case ["read", *paths] if paths:
             return _read([Path(p) for p in paths])
         case ["rules"]:

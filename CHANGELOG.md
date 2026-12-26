@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- `firebreak read --json`: the same reading, for another program.
+
 ## 0.1.0 (2026-12-26)
 
 First version.

@@ -94,6 +94,7 @@ firebreak read trail.json
 ```
 
 That is a shortened copy. `firebreak read` also takes a folder with your own CloudTrail files. It only reads, and nothing leaves your computer.
+With `--json` it says the same to another program.
 
 ## How it works
 

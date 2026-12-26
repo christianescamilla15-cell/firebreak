@@ -76,7 +76,8 @@ firebreak read trail.json
 ```
 
 Dice qué notó, minuto por minuto, y dibuja el rastro: de una clave olvidada salieron otras siete credenciales. `firebreak read` también
-acepta una carpeta con tus propios archivos de CloudTrail. Sólo lee, y nada sale de tu computadora.
+acepta una carpeta con tus propios archivos de CloudTrail. Sólo lee, y nada sale de tu computadora. Con `--json` le dice lo
+mismo a otro programa.
 
 ## Cómo funciona
 
