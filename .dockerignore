@@ -1,0 +1,14 @@
+.git
+.venv
+**/__pycache__
+**/.*_cache
+.hypothesis
+tests
+lab
+*.ledger
+deploy/requirements.*
+deploy/*.py
+docs
+.github
+herramientas
+data

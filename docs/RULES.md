@@ -46,4 +46,5 @@ Written by `firebreak rules`; a test fails if it falls behind.
 | `function_changed` | A function's code, or what it loads, was changed | 10 | [T1525](https://attack.mitre.org/techniques/T1525/), [T1648](https://attack.mitre.org/techniques/T1648/) |
 | `new_service` | A service it had never touched | 10 |  |
 | `remote_command` | A command was run on machines from outside | 10 | [T1651](https://attack.mitre.org/techniques/T1651/) |
+| `service_key` | A key for a single service | 10 | [T1098.001](https://attack.mitre.org/techniques/T1098/001/) |
 | `user_created` | A new user | 10 | [T1136.003](https://attack.mitre.org/techniques/T1136/003/) |

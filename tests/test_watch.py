@@ -136,13 +136,34 @@ def test_until_told_otherwise_it_only_asks(office: Office) -> None:
     office.says(f"approve {step}")
     watch.turn(wait=0)
     assert [x["by"] for x in office.ledger() if x["what"] == "about to"] == [WHO]
-    assert office.ours.sent[-1][0] == "done: deactivate_key"
+    assert office.ours.sent[-1][0] == "approve: 1 steps"
     office.says(f"undo {step}")
     watch.turn(wait=0)
     assert thief.alive()
 
 
-@pytest.mark.parametrize("text", ["", "approve", "approve what?", "delete everything", '{"approve": 1}', "undo restart_trail:main"])
+@pytest.mark.parametrize("word", ["attack", "honest"])
+def test_a_person_answers_for_the_whole_case(office: Office, word: str) -> None:
+    watch = office.watch(acts="no")
+    watch.start()
+    thief, support = steal(office)
+    office.drain(watch)
+    case = next(iter(watch.desk.engine.cases.values()))
+    told = office.ours.sent[-1][1]
+    assert f"'{word} {case.id}'" in told  # it can be copied as it is
+    office.says(f"{word} {case.id}")
+    watch.turn(wait=0)
+    assert office.ours.sent[-1][0].startswith(f"{word}: ")
+    alive = word == "honest"
+    assert (thief.alive(), support.alive()) == (alive, alive)
+    states = {d.state for d in watch.desk.responder.done.values()}
+    assert states == ({"declined"} if alive else {"done"})
+
+
+@pytest.mark.parametrize(
+    "text",
+    ["", "approve", "attack", "attack C-nobody", "honest what?", "approve what?", "delete everything", '{"approve": 1}', "undo restart_trail:main"],
+)
 def test_a_message_that_makes_no_sense_is_refused_and_written_down(office: Office, text: str) -> None:
     watch = office.watch()
     office.says(text or " ")

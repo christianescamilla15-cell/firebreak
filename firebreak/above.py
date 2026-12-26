@@ -12,10 +12,11 @@ import json
 from dataclasses import dataclass, field
 from typing import Any
 
-ROOM = 5120  # characters AWS lets one of these policies have
+ROOM = 10_240  # characters AWS lets one of these policies have, since May 2026: twice as many as before
 WAYS_TO_A_NEW_KEY = [
     "iam:Add*", "iam:Attach*", "iam:Create*", "iam:Delete*", "iam:Detach*", "iam:PassRole", "iam:Put*", "iam:Set*", "iam:Update*",
-    "iam:Upload*", "lambda:CreateFunction*", "lambda:UpdateFunction*", "sts:GetFederationToken",
+    "iam:Reset*", "iam:Upload*", "lambda:CreateFunction*", "lambda:UpdateFunction*", "rolesanywhere:Create*", "rolesanywhere:Update*",
+    "sts:GetFederationToken",
 ]  # fmt: skip
 EYES = [
     "cloudtrail:DeleteTrail", "cloudtrail:PutEventSelectors", "cloudtrail:StopLogging", "cloudtrail:UpdateTrail",
@@ -31,6 +32,7 @@ class NoRoom(RuntimeError):
 class Cuts:
     sessions: list[str] = field(default_factory=list)  # aws:userid, one session each
     whole: list[str] = field(default_factory=list)  # the ARN of a user or role, with everything it opens
+    chains: list[str] = field(default_factory=list)  # roles whose sessions can't open other sessions, and can do the rest
     frozen: bool = False  # nobody makes or changes identities
 
 
@@ -49,6 +51,9 @@ class Above:
         if cuts.frozen:
             said.append({"Sid": "Freeze", **guard, "Action": WAYS_TO_A_NEW_KEY, "Resource": "*"})
         everything = {"Effect": "Deny", "Action": "*", "Resource": "*"}
+        if cuts.chains:
+            who = {"ArnEquals": {"aws:PrincipalArn": cuts.chains}}
+            said.append({"Sid": "Chains", **everything, "Action": "sts:AssumeRole", "Condition": who})
         if cuts.whole:
             said.append({"Sid": "Whole", **everything, "Condition": {"ArnEquals": {"aws:PrincipalArn": cuts.whole}}})
         if cuts.sessions:
@@ -64,7 +69,8 @@ class Above:
             found = said[sid]["Condition"][operator][key] if sid in said else []
             return found if isinstance(found, list) else [found]
 
-        return Cuts(listed("Sessions", "StringEquals", "aws:userid"), listed("Whole", "ArnEquals", "aws:PrincipalArn"), "Freeze" in said)
+        whole, chains = (listed(sid, "ArnEquals", "aws:PrincipalArn") for sid in ("Whole", "Chains"))
+        return Cuts(listed("Sessions", "StringEquals", "aws:userid"), whole, chains, "Freeze" in said)
 
     def write(self, cuts: Cuts) -> None:
         text = self.render(cuts)
@@ -74,12 +80,16 @@ class Above:
         if self.read() != cuts:
             raise RuntimeError("AWS said yes, but reading it back says otherwise")
 
-    def add(self, *, session: str = "", whole: str = "", frozen: bool = False) -> None:
-        now = self.read()
-        self.write(Cuts(
-            sorted({*now.sessions, session} - {""}), sorted({*now.whole, whole} - {""}), now.frozen or frozen,
-        ))  # fmt: skip
+    def add(self, *, session: str = "", whole: str = "", chain: str = "", frozen: bool = False) -> None:
+        def plus(old: list[str], new: str) -> list[str]:
+            return sorted({*old, new} - {""})
 
-    def remove(self, *, session: str = "", whole: str = "", frozen: bool = False) -> None:
         now = self.read()
-        self.write(Cuts([x for x in now.sessions if x != session], [x for x in now.whole if x != whole], now.frozen and not frozen))
+        self.write(Cuts(plus(now.sessions, session), plus(now.whole, whole), plus(now.chains, chain), now.frozen or frozen))
+
+    def remove(self, *, session: str = "", whole: str = "", chain: str = "", frozen: bool = False) -> None:
+        def less(old: list[str], gone: str) -> list[str]:
+            return [x for x in old if x != gone]
+
+        now = self.read()
+        self.write(Cuts(less(now.sessions, session), less(now.whole, whole), less(now.chains, chain), now.frozen and not frozen))

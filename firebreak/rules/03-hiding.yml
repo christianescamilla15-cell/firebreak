@@ -54,6 +54,6 @@ description: >
   a person cleaning up by hand looks the same.
 detection:
   undo:
-    eventName: [DeleteUserPolicy, DeleteRolePolicy, PutUserPolicy, PutRolePolicy, UpdateAccessKey]
+    eventName: [DeleteUserPolicy, DeleteRolePolicy, PutUserPolicy, PutRolePolicy, UpdateAccessKey, UpdateServiceSpecificCredential]
     firebreak.undoes: true
   condition: undo

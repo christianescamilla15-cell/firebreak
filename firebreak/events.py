@@ -131,7 +131,8 @@ def derive(record: Mapping[str, Any], account: str, house: House = HOUSE) -> dic
     target = _text(request.get("userName"))
     ours = bool(house.own_role) and role_of(_text(who.get("arn"))) == house.own_role
     known = _text(record.get("requestID")) in house.own_requests
-    switched_on = record.get("eventName") == "UpdateAccessKey" and request.get("status") == "Active"
+    switched_on = record.get("eventName") in ("UpdateAccessKey", "UpdateServiceSpecificCredential") and request.get("status") == "Active"
+    which = request.get("accessKeyId") or request.get("serviceSpecificCredentialId")
     return {
         "network": network(_text(record.get("sourceIPAddress"))),
         "outside": outside,
@@ -141,7 +142,7 @@ def derive(record: Mapping[str, Any], account: str, house: House = HOUSE) -> dic
         "secrets": _secrets(request),
         "decoy": _text(who.get("accessKeyId")) in house.decoys,
         "impostor": ours and not known,
-        "undoes": not (ours and known) and (request.get("policyName") == POLICY or (switched_on and request.get("accessKeyId") in house.cut_keys)),
+        "undoes": not (ours and known) and (request.get("policyName") == POLICY or (switched_on and which in house.cut_keys)),
         "everything": any(_all_powerful(v) for k, v in request.items() if str(k).lower() in _POLICIES),
     }
 

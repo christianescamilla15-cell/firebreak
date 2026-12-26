@@ -4,7 +4,19 @@ level: medium
 tags: [attack.persistence, attack.t1098.001]
 description: The second way in. It keeps working after the first one is found and closed.
 detection:
-  key: {eventName: CreateAccessKey, firebreak.for_another: true}
+  key:
+    eventName: [CreateAccessKey, CreateServiceSpecificCredential, ResetServiceSpecificCredential]
+    firebreak.for_another: true
+  failed: {errorCode|exists: true}
+  condition: key and not failed
+---
+title: A key for a single service
+name: service_key
+level: low
+tags: [attack.persistence, attack.t1098.001]
+description: It opens one service, such as the AI models, and it isn't in the list of access keys. That is why somebody would leave one.
+detection:
+  key: {eventName: [CreateServiceSpecificCredential, ResetServiceSpecificCredential]}
   failed: {errorCode|exists: true}
   condition: key and not failed
 ---
@@ -72,7 +84,7 @@ level: high
 tags: [attack.persistence, attack.t1098.001]
 description: With IAM Roles Anywhere or a new identity provider, whoever signs decides who gets in.
 detection:
-  authority: {eventName: [CreateTrustAnchor, UpdateTrustAnchor, CreateSAMLProvider, CreateOpenIDConnectProvider]}
+  authority: {eventName: [CreateTrustAnchor, UpdateTrustAnchor, CreateSAMLProvider, UpdateSAMLProvider, CreateOpenIDConnectProvider]}
   failed: {errorCode|exists: true}
   condition: authority and not failed
 ---

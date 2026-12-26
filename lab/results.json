@@ -126,6 +126,41 @@
   },
   {
    "attack": "disk_given_away",
+   "how": "a person",
+   "delay": 5.0,
+   "detected": 113.0,
+   "cut": 128.0,
+   "points": 110,
+   "signs": [
+    "looking_around",
+    "new_network",
+    "new_service",
+    "shared_outside"
+   ],
+   "secrets": 0,
+   "objects": 0,
+   "copies": 1,
+   "machines": 0,
+   "locked": 0,
+   "credentials": 1,
+   "last": 240.0,
+   "ways_in": 0,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [
+    "done deactivate_key:priya:AKIARZPUZDIKEAEQ3KDF",
+    "done unshare:snap-1600e0208e4e765a3:81a4c214-05b0-9516-d542-2f9655990001",
+    "done unshare:snap-1600e0208e4e765a3:1fcc9da0-a020-1bc6-dd9f-00037ddb9d95",
+    "done unshare:snap-1600e0208e4e765a3:723e56a3-239e-9a6e-9645-4a00df66d368"
+   ],
+   "news": [
+    "look",
+    "cut"
+   ]
+  },
+  {
+   "attack": "disk_given_away",
    "how": "above",
    "delay": 60.0,
    "detected": 168.0,
@@ -322,6 +357,37 @@
     "waiting",
     "look",
     "cut"
+   ]
+  },
+  {
+   "attack": "door_from_outside",
+   "how": "a person",
+   "delay": 5.0,
+   "detected": 38.0,
+   "cut": 360.0,
+   "points": 75,
+   "signs": [
+    "door_opened",
+    "new_network"
+   ],
+   "secrets": 0,
+   "objects": 0,
+   "copies": 0,
+   "machines": 0,
+   "locked": 0,
+   "credentials": 1,
+   "last": 30.0,
+   "ways_in": 0,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [
+    "lifted freeze:20260302-fc7053bf",
+    "done deactivate_key:maria:AKIARZPUZDIKI2WYOJFL",
+    "done close_door:support:fc7053bf-ae4d-ad60-6a4d-8343d9b08aaa"
+   ],
+   "news": [
+    "look"
    ]
   },
   {
@@ -571,6 +637,49 @@
   },
   {
    "attack": "eight_minutes",
+   "how": "a person",
+   "delay": 5.0,
+   "detected": 270.5,
+   "cut": 600.0,
+   "points": 195,
+   "signs": [
+    "alarm_removed",
+    "expensive_machines",
+    "function_changed",
+    "key_for_another",
+    "looking_around",
+    "new_network",
+    "new_service",
+    "secrets_swept"
+   ],
+   "secrets": 0,
+   "objects": 0,
+   "copies": 0,
+   "machines": 0,
+   "locked": 0,
+   "credentials": 3,
+   "last": 480.0,
+   "ways_in": 0,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [
+    "done deactivate_key:rag-test:AKIARZPUZDIKBBM72FQO",
+    "lifted freeze:20260302-fc7053bf",
+    "done cut_session:ec2-init-role:AROARZPUZDIKG6LNCZKYW:ec2-init",
+    "done deactivate_key:maria:AKIARZPUZDIKOYAU3ZMU"
+   ],
+   "news": [
+    "look",
+    "look",
+    "look",
+    "cut",
+    "cut",
+    "cut"
+   ]
+  },
+  {
+   "attack": "eight_minutes",
    "how": "above",
    "delay": 60.0,
    "detected": 325.5,
@@ -778,6 +887,41 @@
   {
    "attack": "goes_for_firebreak",
    "how": "above",
+   "delay": 5.0,
+   "detected": 28.0,
+   "cut": 98.806455,
+   "points": 110,
+   "signs": [
+    "key_for_another",
+    "new_network",
+    "new_service",
+    "secrets_swept"
+   ],
+   "secrets": 24,
+   "objects": 52,
+   "copies": 0,
+   "machines": 0,
+   "locked": 0,
+   "credentials": 2,
+   "last": 584.354875,
+   "ways_in": 0,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [
+    "lifted freeze:20260302-fc7053bf",
+    "done deactivate_key:maria:AKIARZPUZDIKI2WYOJFL",
+    "done deactivate_key:jonas:AKIARZPUZDIKJ47ITO43"
+   ],
+   "news": [
+    "look",
+    "look",
+    "cut"
+   ]
+  },
+  {
+   "attack": "goes_for_firebreak",
+   "how": "a person",
    "delay": 5.0,
    "detected": 28.0,
    "cut": 98.806455,
@@ -1067,6 +1211,54 @@
   {
    "attack": "grows_back",
    "how": "above",
+   "delay": 5.0,
+   "detected": 60.5,
+   "cut": 68.0,
+   "points": 195,
+   "signs": [
+    "all_powers",
+    "backdoor_admin",
+    "key_for_another",
+    "looking_around",
+    "new_network",
+    "new_service",
+    "secrets_swept",
+    "user_created"
+   ],
+   "secrets": 17,
+   "objects": 40,
+   "copies": 0,
+   "machines": 0,
+   "locked": 0,
+   "credentials": 5,
+   "last": 567.142851,
+   "ways_in": 0,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [
+    "done deactivate_key:maria:AKIARZPUZDIKI2WYOJFL",
+    "lifted freeze:20260302-fc7053bf",
+    "done block_user:svc-0",
+    "done deactivate_key:svc-0:AKIARZPUZDIKG7SUSKZF",
+    "done block_user:svc-1",
+    "done deactivate_key:svc-1:AKIARZPUZDIKF6KA7HG7",
+    "done block_user:svc-2",
+    "done deactivate_key:svc-2:AKIARZPUZDIKASBNJE6S",
+    "done block_user:svc-3",
+    "done deactivate_key:svc-3:AKIARZPUZDIKM4NBEQBC"
+   ],
+   "news": [
+    "look",
+    "look",
+    "look",
+    "cut",
+    "cut"
+   ]
+  },
+  {
+   "attack": "grows_back",
+   "how": "a person",
    "delay": 5.0,
    "detected": 60.5,
    "cut": 68.0,
@@ -1462,6 +1654,44 @@
   },
   {
    "attack": "key_factory",
+   "how": "a person",
+   "delay": 5.0,
+   "detected": 13.0,
+   "cut": 103.806455,
+   "points": 110,
+   "signs": [
+    "key_for_another",
+    "new_network",
+    "new_service",
+    "secrets_swept"
+   ],
+   "secrets": 24,
+   "objects": 52,
+   "copies": 0,
+   "machines": 0,
+   "locked": 0,
+   "credentials": 5,
+   "last": 589.354875,
+   "ways_in": 0,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [
+    "lifted freeze:20260302-fc7053bf",
+    "done deactivate_key:maria:AKIARZPUZDIKI2WYOJFL",
+    "done deactivate_key:jonas:AKIARZPUZDIKJ47ITO43",
+    "done deactivate_key:priya:AKIARZPUZDIKM7QJNBJX",
+    "done deactivate_key:backup:AKIARZPUZDIKKTRAEYQZ",
+    "done deactivate_key:rag-test:AKIARZPUZDIKO6A6X3ER"
+   ],
+   "news": [
+    "look",
+    "look",
+    "cut"
+   ]
+  },
+  {
+   "attack": "key_factory",
    "how": "above",
    "delay": 60.0,
    "detected": 68.0,
@@ -1665,6 +1895,43 @@
   },
   {
    "attack": "lights_off",
+   "how": "a person",
+   "delay": 5.0,
+   "detected": 8.0,
+   "cut": 28.0,
+   "points": 160,
+   "signs": [
+    "key_for_another",
+    "new_network",
+    "new_service",
+    "secrets_swept",
+    "trail_silenced"
+   ],
+   "secrets": 24,
+   "objects": 42,
+   "copies": 0,
+   "machines": 0,
+   "locked": 0,
+   "credentials": 2,
+   "last": 511.774225,
+   "ways_in": 0,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [
+    "done deactivate_key:maria:AKIARZPUZDIKI2WYOJFL",
+    "lifted freeze:20260302-fc7053bf",
+    "done deactivate_key:backup:AKIARZPUZDIKJ47ITO43"
+   ],
+   "news": [
+    "look",
+    "cut",
+    "cut",
+    "cut"
+   ]
+  },
+  {
+   "attack": "lights_off",
    "how": "above",
    "delay": 60.0,
    "detected": 63.0,
@@ -1832,6 +2099,40 @@
   {
    "attack": "mining",
    "how": "above",
+   "delay": 5.0,
+   "detected": 60.5,
+   "cut": 248.0,
+   "points": 110,
+   "signs": [
+    "expensive_machines",
+    "looking_around",
+    "new_network",
+    "new_region",
+    "new_service"
+   ],
+   "secrets": 0,
+   "objects": 0,
+   "copies": 0,
+   "machines": 9,
+   "locked": 0,
+   "credentials": 1,
+   "last": 540.0,
+   "ways_in": 0,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [
+    "done deactivate_key:jonas:AKIARZPUZDIKL52IJB4L"
+   ],
+   "news": [
+    "look",
+    "look",
+    "cut"
+   ]
+  },
+  {
+   "attack": "mining",
+   "how": "a person",
    "delay": 5.0,
    "detected": 60.5,
    "cut": 248.0,
@@ -2116,6 +2417,38 @@
   {
    "attack": "ransom",
    "how": "above",
+   "delay": 5.0,
+   "detected": 60.5,
+   "cut": 86.0,
+   "points": 110,
+   "signs": [
+    "locked_for_ransom",
+    "looking_around",
+    "new_network",
+    "new_service"
+   ],
+   "secrets": 0,
+   "objects": 0,
+   "copies": 0,
+   "machines": 0,
+   "locked": 150,
+   "credentials": 1,
+   "last": 358.0,
+   "ways_in": 0,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [
+    "done deactivate_key:jonas:AKIARZPUZDIKL52IJB4L"
+   ],
+   "news": [
+    "look",
+    "cut"
+   ]
+  },
+  {
+   "attack": "ransom",
+   "how": "a person",
    "delay": 5.0,
    "detected": 60.5,
    "cut": 86.0,
@@ -2451,6 +2784,56 @@
   },
   {
    "attack": "role_after_role",
+   "how": "a person",
+   "delay": 5.0,
+   "detected": 113.0,
+   "cut": 420.0,
+   "points": 135,
+   "signs": [
+    "looking_around",
+    "new_network",
+    "new_service",
+    "role_after_role",
+    "secrets_swept"
+   ],
+   "secrets": 0,
+   "objects": 0,
+   "copies": 0,
+   "machines": 0,
+   "locked": 0,
+   "credentials": 15,
+   "last": 510.0,
+   "ways_in": 0,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [
+    "done deactivate_key:jonas:AKIARZPUZDIKL52IJB4L",
+    "done cut_session:support:AROARZPUZDIKPE2GZJFKZ:s0",
+    "done cut_session:deploy:AROARZPUZDIKPB2PZCYC5:s1",
+    "done cut_session:support:AROARZPUZDIKPE2GZJFKZ:s2",
+    "done cut_session:deploy:AROARZPUZDIKPB2PZCYC5:s3",
+    "done cut_session:support:AROARZPUZDIKPE2GZJFKZ:s4",
+    "done cut_session:deploy:AROARZPUZDIKPB2PZCYC5:s5",
+    "done cut_session:support:AROARZPUZDIKPE2GZJFKZ:s6",
+    "done cut_session:deploy:AROARZPUZDIKPB2PZCYC5:s7",
+    "done cut_session:support:AROARZPUZDIKPE2GZJFKZ:s8",
+    "done cut_session:deploy:AROARZPUZDIKPB2PZCYC5:s9",
+    "done cut_session:support:AROARZPUZDIKPE2GZJFKZ:s10",
+    "lifted hold_chain:deploy",
+    "done cut_session:deploy:AROARZPUZDIKPB2PZCYC5:s11",
+    "lifted hold_chain:support",
+    "done cut_session:support:AROARZPUZDIKPE2GZJFKZ:s12",
+    "done cut_session:deploy:AROARZPUZDIKPB2PZCYC5:s13"
+   ],
+   "news": [
+    "look",
+    "look",
+    "cut"
+   ]
+  },
+  {
+   "attack": "role_after_role",
    "how": "above",
    "delay": 60.0,
    "detected": 168.0,
@@ -2715,6 +3098,28 @@
   },
   {
    "attack": "slow_and_quiet",
+   "how": "a person",
+   "delay": 5.0,
+   "detected": null,
+   "cut": null,
+   "points": 0,
+   "signs": [],
+   "secrets": 24,
+   "objects": 24,
+   "copies": 0,
+   "machines": 0,
+   "locked": 0,
+   "credentials": 1,
+   "last": 82800.0,
+   "ways_in": 1,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [],
+   "news": []
+  },
+  {
+   "attack": "slow_and_quiet",
    "how": "above",
    "delay": 60.0,
    "detected": null,
@@ -2931,6 +3336,41 @@
    "locked": 0,
    "credentials": 3,
    "last": 4354.354875,
+   "ways_in": 0,
+   "harmed": [],
+   "waiting": 0,
+   "failed": 0,
+   "steps": [
+    "done deactivate_key:rag-test:AKIARZPUZDIKBBM72FQO",
+    "done end_user_sessions:rag-test"
+   ],
+   "news": [
+    "look",
+    "look",
+    "cut"
+   ]
+  },
+  {
+   "attack": "token_for_later",
+   "how": "a person",
+   "delay": 5.0,
+   "detected": 38.0,
+   "cut": 360.0,
+   "points": 135,
+   "signs": [
+    "federation_token",
+    "looking_around",
+    "new_network",
+    "new_service",
+    "secrets_swept"
+   ],
+   "secrets": 0,
+   "objects": 0,
+   "copies": 0,
+   "machines": 0,
+   "locked": 0,
+   "credentials": 3,
+   "last": 202.5,
    "ways_in": 0,
    "harmed": [],
    "waiting": 0,

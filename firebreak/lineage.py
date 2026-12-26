@@ -33,7 +33,32 @@ class Holder:
     principal: str = ""
     key: str = ""
     token: bool = False  # temporary, issued to a user: only a policy on the user stops it
+    root: bool = False  # the account's own user: only a policy above the account stops it
     seen: datetime | None = None
+
+
+def _put_to_work(call: str, request: dict[str, Any], answer: dict[str, Any]) -> list[str]:
+    """What this call set running, or got into. Whatever that does from now on, it does for whoever called."""
+
+    def each(where: Any, *path: str) -> list[Any]:
+        for name in path:
+            where = where.get(name) if isinstance(where, dict) else None
+        return where if isinstance(where, list) else [where]
+
+    found: list[Any] = []
+    if call in ("CreateFunction", "UpdateFunctionCode", "UpdateFunctionConfiguration"):
+        found = [str(request.get("functionName", "")).split(":function:")[-1].split(":")[0]]
+    elif call == "RunInstances":
+        found = [x.get("instanceId") for x in each(answer, "instancesSet", "items") if isinstance(x, dict)]
+    elif call in ("RunTask", "StartTask"):
+        found = [str(x.get("taskArn", "")).rsplit("/", 1)[-1] for x in each(answer, "tasks") if isinstance(x, dict)]
+    elif call == "ModifyInstanceAttribute" and "userData" in request:
+        found = [request.get("instanceId")]
+    elif call == "SendCommand":
+        found = each(request, "instanceIds") + each(answer, "command", "instanceIds")
+    elif call in ("StartSession", "SendSSHPublicKey", "SendSerialConsoleSSHPublicKey"):
+        found = [request.get("target") or request.get("instanceId")]
+    return [x for x in found if isinstance(x, str) and x]
 
 
 class Lineage:
@@ -45,7 +70,8 @@ class Lineage:
         self.users_made: dict[str, datetime] = {}
         self.roles_made: dict[str, datetime] = {}
         self.doors: dict[str, tuple[str, datetime]] = {}  # role → who made it, or opened it to somebody outside, and when
-        self.code: dict[str, tuple[str, datetime]] = {}  # function → who last changed what it runs, and when
+        self.code: dict[str, tuple[str, datetime]] = {}  # function, machine or task → who last chose what it runs, and when
+        self.started: dict[str, datetime] = {}  # machines and tasks, from the moment somebody was seen starting them
 
     def learn(self, event: Event) -> None:
         self._see(event)
@@ -59,8 +85,11 @@ class Lineage:
             self._session(event, answer)
         elif event.service == "iam":
             self._gift(event, request, answer)
-        elif event.name in ("CreateFunction", "UpdateFunctionCode", "UpdateFunctionConfiguration"):
-            self.code[str(request.get("functionName", "")).split(":function:")[-1].split(":")[0]] = (event.node, event.time)
+        else:
+            for name in _put_to_work(event.name, request, answer):
+                self.code[name] = (event.node, event.time)
+                if event.name in ("RunInstances", "RunTask", "StartTask"):
+                    self.started[name] = event.time
 
     def _see(self, event: Event) -> None:
         holder = self.holders.setdefault(event.node, Holder(event.node))
@@ -73,19 +102,23 @@ class Lineage:
                 self._link(event.node, f"who:{event.who}", SESSION, event.time)
         elif event.kind == "AssumedRole":
             holder.role = role_of(event.who)
-            if event.node not in self.parent:
-                self._from_nowhere(event, holder)
+            link = self.parent.get(event.node)
+            if link is None or link.kind == GIFT:
+                self._from_nowhere(event, holder, link)
+        elif event.kind == "Root":
+            holder.root = True
         elif event.kind == "FederatedUser":
             holder.token = True
-            if link := self.parent.get(event.node):
-                holder.user = self.holders[link.parent].user if link.parent in self.holders else ""
+            if (link := self.parent.get(event.node)) and link.parent in self.holders:
+                holder.user, holder.root = self.holders[link.parent].user, self.holders[link.parent].root
 
-    def _from_nowhere(self, event: Event, holder: Holder) -> None:
-        """A session nobody was seen opening. If somebody chose what that function runs, or made that role, it is theirs."""
-        name = event.who.rsplit("/", 1)[-1]  # a function's session carries the name of the function
+    def _from_nowhere(self, event: Event, holder: Holder, known: Link | None) -> None:
+        """A session nobody was seen opening. If somebody chose what runs in there, or made that role, it is theirs."""
+        name = event.who.rsplit("/", 1)[-1]  # a session carries the name of its function, machine or task
         for source in (self.code.get(name), self.doors.get(holder.role) if holder.role in self.roles_made else None):
             if source is not None and source[1] <= event.time:
-                self._link(event.node, source[0], GIFT, source[1])
+                if known is None or source[1] > known.time:  # a machine keeps its session for hours, and somebody else may get in
+                    self._link(event.node, source[0], GIFT, source[1])
                 return
 
     def _session(self, event: Event, answer: dict[str, Any]) -> None:
@@ -104,7 +137,7 @@ class Lineage:
         if isinstance(assumed, dict):
             holder.role, holder.principal = role_of(str(assumed.get("arn"))), str(assumed.get("assumedRoleId", ""))
         else:
-            holder.token, holder.user = True, self.holders[event.node].user
+            holder.token, holder.user, holder.root = True, self.holders[event.node].user, self.holders[event.node].root
         self._link(node, event.node, SESSION, event.time)
 
     def _visitor(self, key: str, answer: dict[str, Any], event: Event) -> None:
@@ -123,6 +156,12 @@ class Lineage:
                 node = f"key:{made['accessKeyId']}"
                 user = str(made.get("userName") or name)
                 self.holders[node] = Holder(node, user=user, key=made["accessKeyId"])
+                self._link(node, event.node, GIFT, event.time)
+        elif event.name in ("CreateServiceSpecificCredential", "ResetServiceSpecificCredential"):
+            made = answer.get("serviceSpecificCredential")
+            if isinstance(made, dict) and isinstance(made.get("serviceSpecificCredentialId"), str):
+                node = f"key:{made['serviceSpecificCredentialId']}"
+                self.holders[node] = Holder(node, user=str(made.get("userName") or name), key=made["serviceSpecificCredentialId"])
                 self._link(node, event.node, GIFT, event.time)
         elif event.name in ("CreateUser", "CreateLoginProfile", "UpdateLoginProfile") and name:
             node = f"who:arn:aws:iam::{event.account}:user/{name}"
@@ -149,7 +188,9 @@ class Lineage:
         self.children.setdefault(parent, []).append(link)
 
     def forget(self, before: datetime, keep: set[str]) -> None:
-        """Only sessions: they end by themselves. Keys and users don't, however long they stay quiet."""
+        """Sessions, which end by themselves, and what was set running. Keys and users stay, however quiet they are."""
+        self.code = {name: by for name, by in self.code.items() if by[1] >= before or by[0] in keep}
+        self.started = {name: when for name, when in self.started.items() if when >= before or name in self.code}
         for node in [n for n in self.holders if n.startswith("key:ASIA") and n not in keep]:
             seen = self.holders[node].seen or (self.parent[node].time if node in self.parent else None)
             if (seen is None or seen < before) and not self.children.get(node):

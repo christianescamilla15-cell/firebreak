@@ -1,0 +1,7 @@
+{
+  "app": "python3 app.py",
+  "context": {
+    "settings": {},
+    "@aws-cdk/aws-ecs:enableImdsBlockingDeprecatedFeature": false
+  }
+}

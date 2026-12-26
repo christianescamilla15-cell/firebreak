@@ -9,6 +9,7 @@ import json
 import os
 import re
 import sys
+import tempfile
 import time
 from collections.abc import Callable, Mapping
 from concurrent.futures import ThreadPoolExecutor
@@ -38,11 +39,11 @@ class Settings:
     approvals: str  # queue where people say yes or no
     topic: str  # who gets told
     ledger: str  # bucket
-    profile: str = ""  # how to become the role in the watched account
+    watched_role: str = ""  # ARN of the role it takes in the watched account
     role: str = "firebreak"
     region: str = "us-east-1"
     policy: str = ""  # the one above the account; without it, it works from inside
-    management_profile: str = ""
+    management_role: str = ""  # ARN of the one that may write that policy, and nothing else
     spared: tuple[str, ...] = ()
     protected: tuple[str, ...] = ()
     partners: tuple[str, ...] = ()
@@ -116,18 +117,22 @@ class Watch:
                 self.late.append((now - datetime.fromisoformat(record["eventTime"].replace("Z", "+00:00"))).total_seconds())
 
     def _person(self, body: Any, who: str) -> None:
-        """«approve STEP» or «undo STEP». Who says it is AWS's word (SenderId), not the message's."""
-        word, _, step = str(body).strip().partition(" ")
-        act = {"approve": self.desk.responder.approve, "undo": self.desk.responder.undo}.get(word)
+        """«attack CASE», «honest CASE», «approve STEP» or «undo STEP». Who says it is AWS's word (SenderId), not the message's."""
+        word, _, what = str(body).strip().partition(" ")
+        r = self.desk.responder
         try:
-            if act is None:
-                raise ValueError("it has to be «approve STEP» or «undo STEP»")
-            done = act(step.strip(), who, self.clock())
+            if word in ("attack", "honest"):
+                done = (r.confirm if word == "attack" else r.dismiss)(what.strip(), who, self.clock())
+            elif word in ("approve", "undo"):
+                done = [(r.approve if word == "approve" else r.undo)(what.strip(), who, self.clock())]
+            else:
+                raise ValueError("it has to be «attack CASE», «honest CASE», «approve STEP» or «undo STEP»")
         except Exception as error:  # a mistake in a message must not stop the watch
             self.desk.ledger.write(self.clock(), "refused", by=who, said=str(body)[:300], why=str(error)[:300])
             self._publish(f"Refused: {word[:20]}", f"{who} asked: {str(body)[:300]}\n\n{error}")
         else:
-            self._publish(f"{done.state}: {done.step.kind}", f"`{done.step.id}` is {done.state}, by {who}. {done.note}")
+            lines = [f"- {d.state}: `{d.step.id}`" + (f" ({d.note})" if d.note else "") for d in done]
+            self._publish(f"{word}: {len(done)} steps", "\n".join([f"{who} said: {word} {what.strip()}", "", *lines]))
 
     # --- Telling --------------------------------------------------------------------------------------------------------------
 
@@ -140,7 +145,9 @@ class Watch:
         done = list(self.desk.responder.done.values())
         text = report(case, self.desk.engine, done)
         if any(d.state == "waiting" and d.case == case.id for d in done):
-            text += f"\nTo say yes: aws sqs send-message --queue-url {self.settings.approvals} --message-body 'approve STEP'\n"
+            say_it = f"aws sqs send-message --queue-url {self.settings.approvals} --message-body"
+            text += f"\n## To answer\n\nIt is an attack, cut it: {say_it} 'attack {case.id}'\nIt is honest work: {say_it} 'honest {case.id}'\n"
+            text += "One step at a time: 'approve STEP', and 'undo STEP' for what was done.\n"
         title = {"cut": "CUT", "look": "Somebody should look"}.get(what, what)
         self._publish(f"{title}: case {case.id}, {case.points} points", text)
         if self.reader is not None and what in ("cut", "look"):
@@ -180,26 +187,40 @@ def say(**body: Any) -> None:
     print(json.dumps(body, ensure_ascii=False, default=str), flush=True)
 
 
+def _become(roles: Mapping[str, str], folder: Path) -> None:
+    """boto3 renews by itself the credentials of a role, as long as it is told about it in a file."""
+    text = "".join(
+        f"[profile {name}]\nrole_arn = {arn}\ncredential_source = EcsContainer\nrole_session_name = firebreak\n" for name, arn in roles.items()
+    )
+    (folder / "aws.ini").write_text(text, encoding="utf-8")
+    os.environ["AWS_CONFIG_FILE"] = str(folder / "aws.ini")
+
+
 def main() -> int:
     import signal
 
     import boto3
 
     settings = Settings.load(os.environ)
+    folder = Path(tempfile.gettempdir())
+    roles = {"watched": settings.watched_role, "management": settings.management_role}
+    _become({name: arn for name, arn in roles.items() if arn}, folder)
     requests: set[str] = set()
-    ours = once(boto3.Session(), set(), settings.region)
-    theirs = once(boto3.Session(profile_name=settings.profile or None), requests, settings.region)
+
+    def session(name: str) -> Any:
+        return boto3.Session(profile_name=name if roles.get(name) else None)
+
+    ours, theirs = once(boto3.Session(), set(), settings.region), once(session("watched"), requests, settings.region)
     above = None
     if settings.policy:
-        organizations = once(boto3.Session(profile_name=settings.management_profile or None), set(), "us-east-1")("organizations", "")
-        above = Above(organizations, settings.policy, settings.role, settings.spared)
+        above = Above(once(session("management"), set())("organizations", ""), settings.policy, settings.role, settings.spared)
     house = House(frozenset(settings.partners), frozenset(settings.decoys), settings.role, requests, set())
     reader = Claude(model=settings.model) if settings.model else None
-    alive = Path(os.environ.get("TMPDIR", "/tmp")) / "alive"  # noqa: S108
-    watch = Watch(settings, lambda service: ours(service, ""), Hands(theirs, above, settings.account), house, reader, alive=alive)
+    hands = Hands(theirs, above, settings.account)
+    watch = Watch(settings, lambda service: ours(service, ""), hands, house, reader, alive=folder / "alive")
     stop: list[int] = []
     signal.signal(signal.SIGTERM, lambda number, _: stop.append(number))
-    say(what="starting", account=settings.account, above=bool(above), model=settings.model or None)
+    say(what="starting", account=settings.account, acts=settings.acts, above=bool(above), model=settings.model or None)
     watch.start()
     say(what="watching")
     while not stop:

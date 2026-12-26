@@ -8,9 +8,10 @@ from pathlib import Path
 
 import pytest
 
+from lab.account import SLOWEST
 from lab.attacks import ATTACKS
 from lab.people import STRANGE
-from lab.race import ABOVE, INSIDE, KEY, OFF, honest, run
+from lab.race import ABOVE, INSIDE, KEY, OFF, PERSON, honest, run
 
 pytestmark = pytest.mark.slow
 UNSEEN = {"slow_and_quiet"}  # a reader with permission who takes their time: the README says so
@@ -25,12 +26,25 @@ def test_no_attack_keeps_a_way_in_and_nobody_else_is_locked_out(name: str) -> No
     assert asdict(result) == next(r for r in KEPT[name] if (r["how"], r["delay"]) == (ABOVE, 5.0))  # the table in the README is this one
 
 
+@pytest.mark.parametrize("name", sorted(set(ATTACKS) - UNSEEN))
+def test_not_even_on_the_worst_day_of_aws(name: str) -> None:
+    """The slowest of 1,200 measurements in every service at once. It loses more, and there is still no way back in."""
+    result = run(ATTACKS[name], ABOVE, slow=SLOWEST)
+    assert (result.ways_in, result.harmed, result.failed) == (0, [], 0)
+
+
 @pytest.mark.parametrize("name", sorted(STRANGE))
 def test_an_honest_day_never_ends_in_a_cut(name: str) -> None:
     result = honest(name)
     assert result.cut is None, result.steps
     assert result.harmed == []
     assert asdict(result) == KEPT[name][0]
+
+
+@pytest.mark.parametrize("name", ["eight_minutes", "role_after_role", "token_for_later", "door_from_outside"])
+def test_somebody_who_answers_in_five_minutes_saves_it_all(name: str) -> None:
+    result = run(ATTACKS[name], PERSON)
+    assert (result.ways_in, result.harmed, result.secrets, result.objects) == (0, [], 0, 0)
 
 
 def test_what_it_does_not_see_is_said_out_loud() -> None:

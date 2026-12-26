@@ -43,10 +43,11 @@ def test_what_is_written_is_what_is_read() -> None:
     above.add(session="AROA1:a", frozen=True)
     above.add(whole="arn:aws:iam::1:user/x")
     above.add(session="AROA1:a")  # twice is once
-    assert above.read() == Cuts(["AROA1:a", "AROA1:b"], ["arn:aws:iam::1:user/x"], True)
+    above.add(chain="arn:aws:iam::1:role/y")
+    assert above.read() == Cuts(["AROA1:a", "AROA1:b"], ["arn:aws:iam::1:user/x"], ["arn:aws:iam::1:role/y"], frozen=True)
     above.remove(session="AROA1:b", frozen=True)
-    assert above.read() == Cuts(["AROA1:a"], ["arn:aws:iam::1:user/x"], False)
-    above.remove(session="AROA1:a", whole="arn:aws:iam::1:user/x")
+    assert above.read() == Cuts(["AROA1:a"], ["arn:aws:iam::1:user/x"], ["arn:aws:iam::1:role/y"], frozen=False)
+    above.remove(session="AROA1:a", whole="arn:aws:iam::1:user/x", chain="arn:aws:iam::1:role/y")
     assert above.read() == Cuts()
 
 
@@ -64,7 +65,7 @@ def test_if_it_does_not_fit_it_says_so_and_changes_nothing() -> None:
     above = Above(drawer, "p", "firebreak")
     fill(above)
     assert ROOM * 0.95 < len(drawer.content) <= ROOM
-    assert len(above.read().sessions) > 80  # what fits is in the README: this is where the number comes from
+    assert len(above.read().sessions) > 180
 
 
 def test_if_aws_did_not_keep_it_it_is_a_failure() -> None:
@@ -137,6 +138,30 @@ def test_from_above_a_cut_leaves_nothing_inside_that_could_be_deleted(account: A
         assert person.alive()
 
 
+def test_the_root_user_can_only_be_cut_from_above(account: Account, above: Above) -> None:
+    hands = Hands(lambda service, region: None, above, ACCOUNT)
+    root = Step("block_root", "root", {}, "", START)
+    how = hands.do(root, account.clock)
+    assert above.read().whole == [f"arn:aws:iam::{ACCOUNT}:root"]
+    hands.undo(how)
+    assert above.read().whole == []
+    assert not Hands(lambda service, region: None, None, ACCOUNT).can(root)
+
+
+def test_a_role_that_cannot_open_sessions_goes_on_working(account: Account, above: Above) -> None:
+    me = Person(account, account.firebreak(), "10.0.0.1")
+    hands = Hands(lambda service, region: Boto(service, me, set(), region), above, ACCOUNT)
+    friend = Person(account, account.keys["maria"], "1.2.3.4").assume("support", "friend")
+    support = f"arn:aws:iam::{ACCOUNT}:role/support"
+    assert works(friend, "sts.assume_role", RoleArn=support, RoleSessionName="another")
+    how = hands.do(Step("hold_chain", "support", {}, "", START), account.clock)
+    assert not works(friend, "sts.assume_role", RoleArn=support, RoleSessionName="another")
+    assert friend.alive()
+    assert works(friend, "s3.list_buckets")
+    hands.undo(how)
+    assert works(friend, "sts.assume_role", RoleArn=support, RoleSessionName="another")
+
+
 def test_without_room_above_it_is_cut_from_inside(account: Account, above: Above) -> None:
     me = Person(account, account.firebreak(), "10.0.0.1")
     hands = Hands(lambda service, region: Boto(service, me, set(), region), above, ACCOUNT)
@@ -147,6 +172,7 @@ def test_without_room_above_it_is_cut_from_inside(account: Account, above: Above
     how = hands.do(Step("cut_session", "support", {"session": thief.keys.principal}, "", START), account.clock)
     assert how["service"] == "iam"
     assert not thief.alive()
-    with pytest.raises(NoRoom):  # a freeze can only be done from above
-        hands.do(Step("freeze", "x", {}, "", START), account.clock)
+    for only_from_above in (Step("freeze", "x", {}, "", START), Step("hold_chain", "support", {}, "", START)):
+        with pytest.raises(NoRoom):
+            hands.do(only_from_above, account.clock)
     hands.undo(how)

@@ -34,7 +34,7 @@ class Detection:
 
 @dataclass(slots=True)
 class Case:
-    """Signs from the same hands. It forgets what is a day old, unless it already got to the point of acting.
+    """Signs from the same hands. It forgets what is a day old, unless it is already certain.
 
     Without that, somebody who makes keys for a living would drag one endless case behind them, and the day theirs was
     stolen every key they ever made would be cut.
@@ -51,6 +51,11 @@ class Case:
     trail: deque[Event] = field(default_factory=lambda: deque(maxlen=400))  # what those credentials did, for whoever reads it
     detections: int = 0
     points: int = 0
+    confirmed: str = ""  # the person who said that it is an attack
+
+    @property
+    def certain(self) -> bool:
+        return self.points >= CUT or bool(self.confirmed)
 
     def add(self, detection: Detection) -> None:
         when, rule = detection.event.time, detection.rule
@@ -68,7 +73,7 @@ class Case:
 
     def age(self, now: datetime) -> None:
         self.last = max(self.last, now)
-        if self.points < CUT:
+        if not self.certain:
             oldest = int((self.last - MEMORY).timestamp()) // 3600
             for rule in list(self.hours):
                 self.hours[rule] = {hour: when for hour, when in self.hours[rule].items() if hour >= oldest}
@@ -261,6 +266,7 @@ class Engine:
         case.detections += other.detections - len(other.first)
         case.nodes |= other.nodes
         case.repairs |= other.repairs
+        case.confirmed = case.confirmed or other.confirmed
         case.trail = deque(sorted([*case.trail, *other.trail], key=lambda e: e.time), maxlen=case.trail.maxlen)
         self.joined[other.id] = case.id
 

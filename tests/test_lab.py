@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 from collections.abc import Iterator
 from datetime import timedelta
+from pathlib import Path
 from typing import Any
 
 import pytest
@@ -12,6 +13,7 @@ from conftest import stratus
 
 from firebreak.events import parse
 from lab import people
+from lab.__main__ import table
 from lab.account import ACCOUNT, MEASURED, UNMEASURED, Account, Denied, Person
 from lab.race import Boto
 
@@ -198,3 +200,9 @@ def test_firebreak_knows_its_own_requests(account: Account) -> None:
     with pytest.raises(aws.exceptions.NoSuchEntityException):
         aws.get_role(RoleName="nobody")
     assert {r["requestID"] for r in seen} == mine
+
+
+@pytest.mark.parametrize("language", ["en", "es"])
+def test_the_table_in_the_readme_is_the_one_that_came_out(language: str) -> None:
+    file = Path(__file__).parents[1] / ("README.md" if language == "en" else "README.es.md")
+    assert table(language) in file.read_text(encoding="utf-8")

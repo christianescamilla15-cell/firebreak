@@ -55,6 +55,7 @@ DATA_EVENTS = {"GetObject", "PutObject", "DeleteObject", "DeleteObjects", "CopyO
 # «We revoked AWS credentials 410 times», AWS Builder Center, 28 November 2026.
 MEASURED = {"iam": 9, "sts": 44, "s3": 487, "ec2": 295, "lambda": 279}
 UNMEASURED = 295  # the services that study didn't try: assumed as slow as EC2
+SLOWEST = {"iam": 74, "sts": 311, "s3": 615, "ec2": 480, "lambda": 291, "secretsmanager": 646, "cloudtrail": 646}  # the worst of them all
 AT_ONCE: Mapping[str, float] = {}
 
 
@@ -378,7 +379,7 @@ class Account:
             listed = any(fnmatchcase(mine, w) if operator == "ArnNotLike" else mine == w for w in wanted)
             if listed == (operator == "ArnNotLike"):
                 continue
-            if self.reached(("above", mine if operator != "ArnNotLike" else statement["Sid"]), service):
+            if self.reached(("above", statement["Sid"] + (mine if operator != "ArnNotLike" else "")), service):
                 return True
         return False
 
@@ -508,7 +509,7 @@ class _Organizations:
     def update_policy(self, PolicyId: str, Content: str) -> None:  # noqa: N803
         self.content, account = Content, self.account
         account.above = json.loads(Content)["Statement"]
-        cut = _forbids([s for s in account.above if s["Sid"] in ("Whole", "Sessions")])
+        cut = (s["Sid"] + who for s in account.above if s["Sid"] in ("Whole", "Sessions", "Chains") for who in _forbids([s]))
         now = {("above", x) for x in (*(s["Sid"] for s in account.above), *cut)}
         first = not any(k[0] == "above" for k in account.since)
         account.since = {k: v for k, v in account.since.items() if k[0] != "above" or k in now}

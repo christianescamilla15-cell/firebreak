@@ -15,16 +15,28 @@ from .engine import GRACE, Case, Engine
 from .events import POLICY, Event, derive
 from .ledger import Ledger
 from .limits import Guard
-from .lineage import GIFT
+from .lineage import GIFT, Lineage
 
 MANY = 40  # sessions of one role: beyond this the list wouldn't fit in a policy, and that would be a way to escape
-ESCAPES = 2  # sessions opened after the first cut: from here on, the whole role
+ESCAPES = 2  # sessions opened when they no longer could: from here on, the whole role
 FREEZE = timedelta(minutes=15)  # the slowest cut measured in AWS took almost 11 to reach every service
+REACH = timedelta(minutes=6)  # and to reach STS, a little over 5
+FROM_ABOVE = {"freeze", "hold_chain", "block_root"}
 ROLE_LASTS, TOKEN_LASTS = timedelta(hours=12), timedelta(hours=36)  # the longest AWS gives each kind of session
 HARMLESS = {"restart_trail"}  # nobody loses anything with it, and without it there would be nothing more to go by
 TRIES = 3
-STATES = {"done", "waiting", "failed", "undone", "lifted"}
+STATES = {"done", "waiting", "failed", "undone", "declined", "lifted"}
 NAME = re.compile(r"[\w+=,.@:/-]{1,512}", re.ASCII)  # what goes into a policy: never a * or a ?, wherever the record came from
+
+NEEDS = {  # everything it asks AWS for in the account it watches: its role has this and no more
+    "iam": [
+        "DeleteRolePolicy", "DeleteUserPolicy", "GetRole", "GetRolePolicy", "GetUserPolicy", "ListAccessKeys",
+        "ListServiceSpecificCredentials", "PutRolePolicy", "PutUserPolicy", "UpdateAccessKey", "UpdateAssumeRolePolicy",
+        "UpdateServiceSpecificCredential",
+    ],
+    "ec2": ["DescribeImageAttribute", "DescribeSnapshotAttribute", "ModifyImageAttribute", "ModifySnapshotAttribute"],
+    "cloudtrail": ["GetTrailStatus", "StartLogging"],
+}  # fmt: skip
 
 Aws = Callable[[str, str], Any]  # "ec2", "eu-west-1" → a client. Without a region, the usual one
 
@@ -59,7 +71,7 @@ class Step:
 @dataclass(slots=True)
 class Done:
     step: Step
-    state: str  # done / waiting / failed / undone (by a person) / lifted (the freeze, by itself)
+    state: str  # done / waiting / failed / undone or declined (by a person) / lifted (the freeze, by itself)
     when: datetime
     case: str
     note: str = ""
@@ -70,7 +82,7 @@ class Done:
 # --- The plan -------------------------------------------------------------------------------------------------------------
 
 
-def plan(case: Case, engine: Engine, done: Mapping[str, Done] | None = None) -> list[Step]:
+def plan(case: Case, engine: Engine, done: Mapping[str, Done] | None = None, above: bool = True) -> list[Step]:
     """First the workshop where identities are made, then from the root down: cutting a branch first would leave
     whoever makes the branches at work."""
     line, steps = engine.lineage, []
@@ -91,12 +103,15 @@ def plan(case: Case, engine: Engine, done: Mapping[str, Done] | None = None) -> 
         holder, when = line.holders.get(node), opened[node]
         if holder is None or (holder.key.startswith("ASIA") and when + (ROLE_LASTS if holder.role else TOKEN_LASTS) < case.start):
             continue  # it had already ended by itself
-        if holder.user:
+        if holder.root:
+            placed.append((place, Step("block_root", "root", {}, "the account's own user is in the attacker's hands", when)))
+        elif holder.user:
             born = line.users_made.get(holder.user)
             made_here = born is not None and born >= recent
-            if holder.key.startswith("AKIA"):
+            if holder.key.startswith(("AKIA", "ACCA")):
+                kind = "deactivate_key" if holder.key.startswith("AKIA") else "deactivate_credential"
                 why = "it is in the attacker's hands"
-                placed.append((place, Step("deactivate_key", holder.user, {"key": holder.key}, why, when, made_here=made_here)))
+                placed.append((place, Step(kind, holder.user, {"key": holder.key}, why, when, made_here=made_here)))
             if made_here:
                 placed.append((place, Step("block_user", holder.user, {}, "it was created during the attack", when, made_here=True)))
             elif holder.token:
@@ -107,7 +122,7 @@ def plan(case: Case, engine: Engine, done: Mapping[str, Done] | None = None) -> 
             known[holder.principal] = max(when, known.get(holder.principal, when))
             first_seen.setdefault(holder.role, place)
     for role, principals in sessions.items():
-        placed += [(first_seen[role], step) for step in _role(role, principals, case, line.roles_made.get(role), done or {})]
+        placed += [(first_seen[role], step) for step in _role(role, principals, case, line, done or {}, above)]
     steps += [step for _, step in sorted(placed, key=lambda x: x[0])]
     steps += [step for event in case.repairs.values() if (step := _repair(event))]
 
@@ -124,21 +139,36 @@ def plan(case: Case, engine: Engine, done: Mapping[str, Done] | None = None) -> 
     return list(unique.values())
 
 
-def _role(role: str, principals: dict[str, datetime], case: Case, born: datetime | None, done: Mapping[str, Done]) -> list[Step]:
-    """The smallest cut that works: one session, every session, the whole role."""
-    last = max(principals.values())
+def _role(
+    role: str, principals: dict[str, datetime], case: Case, line: Lineage, done: Mapping[str, Done], above: bool
+) -> list[Step]:  # fmt: skip
+    """The smallest cut that works: one session; one session and no opening others; every session; the whole role.
+
+    A session that is cut can still open another one until the cut reaches STS, and whoever does it all the time is
+    always one ahead. So after the first escape, sessions of that role can't open sessions: who works there won't notice.
+    """
+    last, born = max(principals.values()), line.roles_made.get(role)
     if born is not None and born >= case.start - GRACE:
         return [Step("block_role", role, {}, "it was created during the attack", last, made_here=True)]
-    cuts = [
-        d.when for d in done.values()
-        if d.state == "done" and d.case == case.id and d.step.who == role and d.step.kind in ("cut_session", "end_role_sessions")
-    ]  # fmt: skip
+    mine = [d for d in done.values() if d.case == case.id and d.step.who == role]
+    cuts = [d.when for d in mine if d.step.kind in ("cut_session", "end_role_sessions") and d.state in ("done", "lifted")]
     escaped = [when for when in principals.values() if cuts and when > min(cuts)]
+    held = [d for d in mine if d.step.kind == "hold_chain"]
+    steps = []
+    if above and escaped and not any(d.state == "failed" for d in held):
+        why = "from a session that was cut, another one was opened"
+        steps.append(Step("hold_chain", role, {}, why, min(escaped), made_here=True))
+        escaped = [when for when in escaped if any(d.state in ("done", "lifted") and when > d.when + REACH for d in held)]
     if len(escaped) >= ESCAPES:
         return [Step("block_role", role, {}, "each time a session is cut, another one is opened", last)]
     if len(principals) > MANY:
-        return [Step("end_role_sessions", role, {}, f"{len(principals)} sessions don't fit in a policy one by one", last)]
-    return [Step("cut_session", role, {"session": p}, "opened with the stolen access", when, p) for p, when in principals.items()]
+        why = f"{len(principals)} sessions don't fit in a policy one by one"
+        return [*steps, Step("end_role_sessions", role, {}, why, last)]
+    for principal, when in principals.items():
+        begun = line.started.get(principal.split(":", 1)[-1])  # a machine or a task of the thief's own: nobody else loses it
+        made_here = begun is not None and begun >= case.start - GRACE
+        steps.append(Step("cut_session", role, {"session": principal}, "opened with the stolen access", when, principal, made_here))
+    return steps
 
 
 def _repair(event: Event) -> Step | None:
@@ -179,7 +209,7 @@ class Hands:
         self.aws, self.above, self.account = aws, above, account
 
     def can(self, step: Step) -> bool:
-        return step.kind != "freeze" or self.above is not None
+        return step.kind not in FROM_ABOVE or self.above is not None
 
     def do(self, step: Step, now: datetime) -> dict[str, Any]:
         """Does it, reads it back, and returns what it takes to undo it."""
@@ -187,17 +217,21 @@ class Hands:
             if text and not NAME.fullmatch(text):
                 raise ValueError("that name can't be written in a policy")
         if self.above is not None:
-            how = {
-                "freeze": {"frozen": True}, "cut_session": {"session": step.args.get("session", "")},
+            arn = f"arn:aws:iam::{self.account}:role/{step.who}"
+            known: dict[str, dict[str, Any]] = {
+                "freeze": {"frozen": True},
+                "hold_chain": {"chain": arn},
+                "block_root": {"whole": f"arn:aws:iam::{self.account}:root"},
+                "cut_session": {"session": step.args.get("session", "")},
                 "block_user": {"whole": f"arn:aws:iam::{self.account}:user/{step.who}"},
-                "block_role": {"whole": f"arn:aws:iam::{self.account}:role/{step.who}"},
-            }.get(step.kind)  # fmt: skip
-            if how is not None:
+                "block_role": {"whole": arn},
+            }
+            if how := known.get(step.kind):
                 try:
                     self.above.add(**how)
                     return {"service": "above", "call": "remove", "with": how}
                 except NoRoom:
-                    if step.kind == "freeze":
+                    if step.kind in FROM_ABOVE:
                         raise
         undo: dict[str, Any] = getattr(self, f"_{step.kind}")(step, now)
         return undo
@@ -207,6 +241,14 @@ class Hands:
         iam.update_access_key(UserName=step.who, AccessKeyId=key, Status="Inactive")
         self._check(any(k["AccessKeyId"] == key and k["Status"] == "Inactive" for k in self._keys(iam, step.who)))
         return {"service": "iam", "call": "update_access_key", "with": {"UserName": step.who, "AccessKeyId": key, "Status": "Active"}}
+
+    def _deactivate_credential(self, step: Step, now: datetime) -> dict[str, Any]:
+        """The key to a single service. It isn't among the access keys, and that is why somebody would leave one."""
+        iam, which = self.aws("iam", ""), {"UserName": step.who, "ServiceSpecificCredentialId": step.args["key"]}
+        iam.update_service_specific_credential(**which, Status="Inactive")
+        there = iam.list_service_specific_credentials(UserName=step.who)["ServiceSpecificCredentials"]
+        self._check(any(x["ServiceSpecificCredentialId"] == step.args["key"] and x["Status"] == "Inactive" for x in there))
+        return {"service": "iam", "call": "update_service_specific_credential", "with": {**which, "Status": "Active"}}
 
     @staticmethod
     def _keys(iam: Any, user: str) -> list[dict[str, Any]]:
@@ -318,7 +360,7 @@ class Responder:
         out = []
         for done in self.done.values():
             done.case = self.engine.now_in(done.case)
-        steps = plan(case, self.engine, self.done)
+        steps = plan(case, self.engine, self.done, self.hands.above is not None)
         for gone in {k for k, d in self.done.items() if d.state == "waiting" and d.case == case.id} - {step.id for step in steps}:
             del self.done[gone]  # a wider cut took its place, or it ended by itself
         for step in steps:
@@ -341,7 +383,7 @@ class Responder:
     def _due(step: Step, old: Done | None) -> bool:
         if old is None or old.state == "waiting":
             return True
-        if old.state == "undone":  # a person decided: it isn't insisted on
+        if old.state in ("undone", "declined"):  # a person decided: it isn't insisted on
             return False
         if old.state == "failed":
             return old.tries < TRIES or step.cause > old.when
@@ -357,10 +399,15 @@ class Responder:
         over = [d for d in frozen if now - d.when >= FREEZE]
         if over and len(over) == len(frozen):  # there is one freeze, however many cases asked for it
             self.hands.undo(over[0].undo)  # from above: in the records of this account it doesn't even show
-            for done in over:
-                done.state, done.when = "lifted", now
-                self.ledger.write(now, "lifted", case=done.case, step=done.step.id)
             out += over
+        for done in self.done.values():
+            if done.step.kind == "hold_chain" and done.state == "done" and now - done.when >= FREEZE:
+                self.hands.undo(done.undo)
+                out.append(done)
+        for done in out:
+            if done.state == "done" and done.step.kind in FROM_ABOVE and now - done.when >= FREEZE:
+                done.state = "lifted"
+                self.ledger.write(now, "lifted", case=done.case, step=done.step.id)
         return out
 
     def _run(self, step: Step, case: str, now: datetime, by: str, old: Done | None) -> Done:
@@ -381,7 +428,7 @@ class Responder:
 
     def _did(self, done: Done) -> None:
         self.guard.count(done.step.who, done.step.made_here, done.when)
-        if done.step.kind == "deactivate_key" and isinstance(self.engine.house.cut_keys, set):
+        if done.step.kind in ("deactivate_key", "deactivate_credential") and isinstance(self.engine.house.cut_keys, set):
             self.engine.house.cut_keys.add(done.step.args["key"])
 
     def recall(self, lines: Iterable[Mapping[str, Any]]) -> None:
@@ -391,6 +438,8 @@ class Responder:
         for line in lines:
             if isinstance(self.engine.house.own_requests, set):
                 self.engine.house.own_requests.update(line.get("requests", ()))
+            if line["what"] == "confirmed" and (case := self.engine.cases.get(line["root"])):
+                case.confirmed = line["by"]
             if "does" in line:
                 steps[line["step"]] = Step.read(line["does"])
             state = "failed" if line["what"] == "about to" else line["what"]
@@ -406,18 +455,45 @@ class Responder:
 
     # --- People ---------------------------------------------------------------------------------------------------------------
 
+    def confirm(self, case_id: str, person: str, now: datetime) -> list[Done]:
+        """«It is an attack.» From here on it doesn't ask about this case, except for what is always for a person.
+
+        Saying yes step by step loses the race: while one is read, the thief opens two more.
+        """
+        case = self._open(case_id, person)
+        case.confirmed = person
+        self.ledger.write(now, "confirmed", case=case.id, root=case.root, by=person)
+        return self.react(case, now)
+
+    def dismiss(self, case_id: str, person: str, now: datetime) -> list[Done]:
+        """«It is honest work.» What was waiting is dropped. What was done stays done until it is undone, one by one."""
+        case = self._open(case_id, person)
+        case.confirmed = ""
+        dropped = [d for d in self.done.values() if d.state == "waiting" and d.case == case.id]
+        for done in dropped:
+            done.state, done.when = "declined", now
+            self.ledger.write(now, "declined", case=case.id, step=done.step.id, by=person)
+        return dropped
+
+    def _open(self, case_id: str, person: str) -> Case:
+        found = [c for c in self.engine.cases.values() if c.id == self.engine.now_in(case_id)]
+        if not found:
+            raise ValueError("there is no such case open")
+        self._stranger(found[0].id, person)
+        return found[0]
+
     def approve(self, step_id: str, person: str, now: datetime) -> Done:
         waiting = self.done.get(step_id)
         if waiting is None or waiting.state not in ("waiting", "failed"):
             raise ValueError("that isn't waiting for anybody")
-        self._stranger(waiting, person)
+        self._stranger(waiting.case, person)
         return self._run(waiting.step, waiting.case, now, person, None)
 
     def undo(self, step_id: str, person: str, now: datetime) -> Done:
         old = self.done.get(step_id)
         if old is None or old.state != "done" or not old.undo:
             raise ValueError("there is nothing to undo")
-        self._stranger(old, person)
+        self._stranger(old.case, person)
         asked = set(self.engine.house.own_requests)
         self.hands.undo(old.undo)
         old.state, old.when = "undone", now
@@ -425,12 +501,12 @@ class Responder:
         self.ledger.write(now, "undone", case=old.case, step=step_id, by=person, requests=ours)
         return old
 
-    def _stranger(self, step: Done, person: str) -> None:
+    def _stranger(self, case_id: str, person: str) -> None:
         """Nobody decides about their own case."""
         if not person or person == "firebreak":
             raise ValueError("a person has to say who they are")
         for case in self.engine.cases.values():
-            if case.id == step.case:
+            if case.id == case_id:
                 known = [h for n in self.engine.tree(case) if (h := self.engine.lineage.holders.get(n))]
                 if person in {h.user for h in known} | {h.principal for h in known}:
                     raise PermissionError(f"{person} is part of this case")

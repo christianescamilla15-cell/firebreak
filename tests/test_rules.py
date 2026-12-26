@@ -94,6 +94,10 @@ MADE = {
         [record("DeleteUserPolicy", request={"userName": "a", "policyName": "FirebreakCut"})],
         [record("DeleteUserPolicy", request={"userName": "a", "policyName": "work"})],
     ),
+    "service_key": (
+        [record("CreateServiceSpecificCredential", request={"userName": "rag-test"})],
+        [record("ListServiceSpecificCredentials", request={"userName": "rag-test"})],
+    ),
     "attack_tool": ([record("ListUsers", agent="TruffleHog")], [record("ListUsers", agent="Boto3/1.42.0")]),
     "root_used": (
         [record("ListUsers", userIdentity={"type": "Root", "accountId": ACCOUNT})],

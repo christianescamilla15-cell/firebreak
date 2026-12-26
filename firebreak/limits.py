@@ -31,15 +31,15 @@ class Guard:
 
     def objection(self, case: Case, who: str, principal: str, made_here: bool, now: datetime) -> str:
         """Why a person has to say yes first. Empty if it can go ahead."""
-        if not self.limits.acts:
+        if not self.limits.acts and not case.confirmed:
             return "it was told to ask about everything"
-        if case.points < self.limits.enough:  # once it got there it stays there: waiting a day doesn't make it innocent
+        if case.points < self.limits.enough and not case.confirmed:  # once it got there it stays there: waiting a day doesn't make it innocent
             return f"the case has {case.points} points and it takes {self.limits.enough}"
         if who in self.limits.protected:
             return f"{who} is on the protected list"
         if who.startswith("AWSReservedSSO_"):
             return "AWS doesn't let this role be changed from here: end the session in Identity Center"
-        if MACHINE.search(principal):
+        if MACHINE.search(principal) and not made_here:
             return "it's a machine at work: cutting it stops whatever it does"
         if not made_here and who not in self.recent_now(now) and len(self.recent_now(now)) >= self.limits.per_hour:
             return f"{self.limits.per_hour} identities were already cut this hour: if this is a trick, it stops here"

@@ -1,0 +1,31 @@
+{
+ "read": 1225784,
+ "repeated": 713423,
+ "unreadable": 0,
+ "a second": 709,
+ "a person would look": 226,
+ "it would cut": 16,
+ "signs": {
+  "new_network": 958087,
+  "looking_around": 185047,
+  "attack_tool": 116174,
+  "trying_doors": 71367,
+  "expensive_machines": 52497,
+  "root_used": 9453,
+  "machine_in_two_places": 3837,
+  "new_service": 515,
+  "new_region": 59,
+  "shared_outside": 10,
+  "key_for_another": 9,
+  "open_to_world": 8,
+  "user_created": 7,
+  "door_opened": 4,
+  "remote_command": 4,
+  "password_for_another": 2,
+  "login_without_mfa": 2,
+  "trail_silenced": 2,
+  "all_powers": 1,
+  "backdoor_admin": 1,
+  "alarm_removed": 1
+ }
+}

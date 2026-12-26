@@ -30,6 +30,8 @@ from .attacks import STRANGER, Attack, thief
 THINKING = 3.0  # seconds from the record arriving to the first change: assumed, a process that is already running
 SETTLE = timedelta(minutes=30)  # after the last step, before looking at what is left
 OFF, KEY, INSIDE, ABOVE = "nobody", "the key", "inside", "above"
+PERSON = "a person"  # from above, and with somebody on call who says «it is an attack» five minutes after being told
+ANSWERS = timedelta(minutes=5)
 
 
 class OnlyTheKey(Hands):
@@ -102,7 +104,7 @@ class Race:
             requests: set[str] = set()
             me = Person(account, account.firebreak(), "10.9.1.8", "Boto3/1.42.0 lambda")
             above = None
-            if how == ABOVE:
+            if how in (ABOVE, PERSON):
                 empty = Above(None, "p-firebreak", "firebreak").render(_nothing())
                 above = Above(account.organize(empty), "p-firebreak", "firebreak")
             house = House(frozenset({"444455556666"}), frozenset(), "firebreak", requests, set())
@@ -133,7 +135,16 @@ class Race:
                 self.account.clock = max(self.account.clock, self.next_minute)
                 self.next_minute += timedelta(minutes=1)
                 self.desk.tend(self.account.clock)
+                if self.how == PERSON:
+                    self._answer(self.desk)
         self.account.clock = max(self.account.clock, target)
+
+    def _answer(self, desk: Desk) -> None:
+        for when, what, body in self.news:
+            case = desk.engine.now_in(body.get("case", ""))
+            open_ = [c for c in desk.engine.cases.values() if c.id == case and not c.confirmed]
+            if what in ("look", "cut") and open_ and self.account.clock - when >= ANSWERS:
+                desk.responder.confirm(case, "on call", self.account.clock)
 
     def play(self, script: Iterator[float]) -> None:
         planned = self.account.clock
@@ -169,6 +180,15 @@ def run(attack: Attack, how: str, delay: float = 5, slow: Mapping[str, float] = 
         if race.desk is not None:
             _story(out, race, start)
         return out
+
+
+def trail(attack: Attack) -> list[dict[str, Any]]:
+    """What CloudTrail would have kept of the attack with nobody watching, after eight ordinary days."""
+    seen = list(people.habits())
+    with Account.open(slow=AT_ONCE, data_events=attack.data_events) as account:
+        account.listeners.append(seen.append)
+        Race(account, OFF, 0).play(attack.run(thief(account, attack.stolen)))
+    return seen
 
 
 def _story(out: Result, race: Race, start: datetime) -> None:

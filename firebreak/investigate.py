@@ -73,7 +73,15 @@ def dossier(case: Case, engine: Engine, done: Iterable[Done]) -> tuple[dict[str,
     credentials = []
     for node in tree:
         holder, link = line.holders.get(node), line.parent.get(node)
-        kind = "role session" if holder and holder.role else "temporary token" if holder and holder.token else "key"
+        kind = (
+            "the account's root user,"
+            if holder and holder.root
+            else "role session"
+            if holder and holder.role
+            else "temporary token"
+            if holder and holder.token
+            else "key"
+        )
         one = {"id": alias.of("credential", node), "kind": kind}
         if holder and (holder.role or holder.user):
             one["of"] = alias.of("identity", holder.role or holder.user)

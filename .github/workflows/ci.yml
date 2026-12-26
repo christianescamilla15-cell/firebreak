@@ -1,0 +1,80 @@
+name: ci
+on:
+  push: { branches: [main] }
+  pull_request:
+
+permissions: { contents: read }
+concurrency: { group: 'ci-${{ github.ref }}', cancel-in-progress: true }
+defaults: { run: { shell: bash } } # With pipefail: a failure doesn't get lost in a pipe.
+
+jobs:
+  tests:
+    name: tests (Python ${{ matrix.python }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy: { fail-fast: false, matrix: { python: ['3.12', '3.14'] } }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '${{ matrix.python }}', cache: pip, cache-dependency-path: tests/requirements.txt }
+      - run: pip install -q --require-hashes -r tests/requirements.txt && pip install -q --no-deps -e .
+      - run: ruff check . && ruff format --check .
+      - run: mypy
+      - run: pytest -m "not slow" --cov=firebreak --cov-report=term --cov-fail-under=90 --junitxml=tests.xml
+      - if: always()
+        run: python herramientas/verificar_reportes.py pytest tests.xml
+
+  races:
+    name: every attack, whole (${{ matrix.day }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { day: a usual day in AWS, which: 'not worst_day' }
+          - { day: the worst day in AWS, which: worst_day }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14', cache: pip, cache-dependency-path: tests/requirements.txt }
+      - run: pip install -q --require-hashes -r tests/requirements.txt && pip install -q --no-deps -e .
+      - run: pytest -m slow -k "${{ matrix.which }}" --junitxml=races.xml --durations=5
+      - if: always()
+        run: python herramientas/verificar_reportes.py pytest races.xml
+
+  deploy:
+    name: what would go up
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14', cache: pip, cache-dependency-path: deploy/requirements.txt }
+      - run: pip install -q --require-hashes -r deploy/requirements.txt
+      - run: pytest deploy -c /dev/null --rootdir deploy --junitxml=deploy.xml
+      - if: always()
+        run: python herramientas/verificar_reportes.py pytest deploy.xml
+
+  readme:
+    name: what the README says to try, and the image
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with: { python-version: '3.14' }
+      - run: pip install -q -e '.[dev]'
+      - run: python -m lab trail eight_minutes > trail.json
+      - name: it finds the case, and says so with its exit code
+        run: |
+          code=0; firebreak read trail.json > said.md || code=$?
+          cat said.md >> "$GITHUB_STEP_SUMMARY"
+          test "$code" = 1 && grep -q '^255 points' said.md
+      - name: the image says the same rules, without permission to write
+        run: |
+          docker build -q -t firebreak:ci .
+          docker run --rm --read-only firebreak:ci rules | diff - <(sed -n '/^| Rule/,$p' docs/RULES.md)
+          test "$(docker run --rm --entrypoint id firebreak:ci -u)" = 10001
